@@ -1,4 +1,4 @@
-# Spec — allrgb / Obama 工具 v2
+# Spec — allrgb / Jesen 工具 v2
 
 ## Problem Statement
 

@@ -1,4 +1,4 @@
-"""Command-line interface for the 12-bit static pipeline."""
+"""Command-line interface for the Jesen algorithm."""
 from __future__ import annotations
 
 import argparse
@@ -156,8 +156,8 @@ def cache_status(cfg: Config, key: dict, auto_path: Path) -> tuple[bool, str | N
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="obama.py",
-        description="Turn an all-colors source into a target image with an exact assignment.",
+        prog="jesen",
+        description="Jesen algorithm: turn an all-colors source into a target image.",
     )
     p.add_argument("--target", type=Path, required=True, help="target image")
     p.add_argument("--source", default="auto", help="auto (all colors) or a path (ticket 02)")

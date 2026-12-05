@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "allrgb-obama"
+name = "allrgb-jesen"
 version = "2.0.0"
-description = "Turn every color in a reduced RGB cube into an arbitrary target image, with exact or approximate assignment and a Voronoi animation."
+description = "Jesen algorithm: turn every color in a reduced RGB cube into an arbitrary target image, with exact or approximate assignment and a Voronoi animation."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -20,7 +20,8 @@ dependencies = [
 gpu = ["cupy-cuda12x"]
 
 [project.scripts]
-obama = "allrgb.cli:entry"
+jesen = "allrgb.cli:entry"
+obama = "allrgb.cli:entry"  # alias for the source video's title
 
 [tool.setuptools.packages.find]
 include = ["allrgb*"]
