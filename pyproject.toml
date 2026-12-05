@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "allrgb-obama"
+version = "2.0.0"
+description = "Turn every color in a reduced RGB cube into an arbitrary target image, with exact or approximate assignment and a Voronoi animation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pillow>=10.0",
+    "hilbertcurve>=2.0",
+]
+
+[project.optional-dependencies]
+gpu = ["cupy-cuda12x"]
+
+[project.scripts]
+obama = "allrgb.cli:entry"
+
+[tool.setuptools.packages.find]
+include = ["allrgb*"]

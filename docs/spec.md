@@ -10,7 +10,7 @@
 - **渲染和编码有浪费**：Voronoi 查询是单线程的；MP4 用 4:2:0 子采样，恰好损失了这个项目最在意的色度；30fps 和硬像素边界在快速运动时不够顺滑。
 - **一个物理边界 bug**：两个像素位置完全重合时，排斥力计算为零，可能永久粘在一起。
 - **测试只覆盖 CLI 外观**：缺少「最终图必须是调色板的一个排列」「末帧必须收敛」「小规模 LAP 必须最优」这些能防止回归的不变量。
-- **命名不一致**：目标图一直叫 Jensen Huang；v2 起统一改名为 **Jesen_Meme**。
+- **命名不一致**：参考目标 v2 起统一命名为 **Jesen_Meme**。
 
 ## Solution
 
@@ -135,8 +135,8 @@
 ### Naming
 
 - The target is renamed Jesen_Meme in v2: filenames, default crop trigger, output stems, docs, and notes.
-- The default crop box for Jesen_Meme is the same as the current Jensen Huang crop.
-- The old Jensen Huang filenames remain accepted for compatibility; old phase1–3 assets keep their names.
+- The default crop box for Jesen_Meme is a fixed portrait crop.
+- Legacy target filenames remain accepted for compatibility; old phase1–3 assets keep their names.
 - New official v2 assets go to a new `obama_v2` directory next to the existing phase directories.
 
 ### Metrics

@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import scipy
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,13 @@ def write_target(path: Path) -> None:
     Image.fromarray(arr.astype(np.uint8)).save(path)
 
 
+BASELINE_SCIPY = "1.17.1"
+
+
+@unittest.skipUnless(
+    scipy.__version__ == BASELINE_SCIPY,
+    f"golden image captured with scipy {BASELINE_SCIPY}",
+)
 class ExactModeRegressionTest(unittest.TestCase):
     def test_reproduces_baseline_metrics_and_final_image(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

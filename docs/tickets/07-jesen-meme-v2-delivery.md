@@ -7,7 +7,7 @@
 **Status:** done
 
 - [x] 目标文件、默认裁剪触发、v2 输出 stem 统一为 Jesen_Meme。
-- [x] 旧 Jensen Huang 文件名仍可用于兼容调用（默认裁剪测试覆盖）。
+- [x] 旧 参考目标 文件名仍可用于兼容调用（默认裁剪测试覆盖）。
 - [x] 14-bit exact master 成片写到 `obama_v2`：MSE 4,737.9，objective 4,883.4，缓存复用 LAP 0 s，180 帧渲染 43 s。
 - [x] approx 预览成片存在：14-bit 23.7 s，完美匹配，objective 差距 0.29%。
 - [x] E06 和 Sight/51 更新到 Jesen_Meme 与 v2 资产，嵌入链接可解析。
