@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
 try:
     from scipy.spatial import QhullError
 except ImportError:  # pragma: no cover - older scipy

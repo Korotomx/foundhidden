@@ -22,7 +22,7 @@ from .assign import normalized_grid, solve_assignment
 from .cache import cache_key, load_assignment, mismatch, read_meta, save_assignment
 from .color import srgb_to_oklab
 from .colors import make_all_colors
-from .config import DEFAULT_CROP, DEFAULT_OUT, Config, PhysicsParams
+from .config import DEFAULT_CROP, DEFAULT_OUT, Config
 from .encode import encode_gif, encode_mp4
 from .render import render_frames, save_static
 
@@ -268,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             with Image.open(args.target) as img:
                 width, height = img.size
-        except Exception as exc:
+        except Exception:
             parser.error(f"cannot open target image: {args.target}")
         side = min(width, height)
         x0, y0 = (width - side) // 2, (height - side) // 2

@@ -43,7 +43,6 @@ class SimulateSeamTest(unittest.TestCase):
 
     def test_coincident_particles_separate_deterministically(self) -> None:
         size = 2
-        n = size * size
         src = normalized_grid(size)
         goal = src.copy()
         # Two particles start at the same point and share the same goal.
