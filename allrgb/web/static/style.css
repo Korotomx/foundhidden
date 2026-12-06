@@ -100,6 +100,45 @@ body {
   color: var(--accent-ink);
 }
 
+#spaceScene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--ink);
+  image-rendering: pixelated;
+  pointer-events: auto;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+#spaceScene.dragging {
+  cursor: grabbing;
+}
+
+/* The solid workbench sits above the scene; only interactive descendants
+   take pointer input, so the exposed void remains draggable. */
+.masthead,
+main {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.masthead a,
+.masthead button,
+main a,
+main button,
+main input,
+main select,
+main summary,
+main label,
+main video,
+main canvas {
+  pointer-events: auto;
+}
+
 h1,
 h2,
 p,
@@ -208,7 +247,8 @@ video {
   display: flex;
   align-items: center;
   gap: var(--space-5);
-  padding-top: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: var(--ink);
   color: var(--faint);
   font-family: var(--font-micro);
   font-size: var(--text-micro);
@@ -231,6 +271,8 @@ video {
 .tagline {
   max-width: 58ch;
   margin: 32px 0 20px;
+  padding: var(--space-1) 0;
+  background: var(--ink);
   color: var(--muted);
   font-size: var(--text-body);
   line-height: var(--line-body);
@@ -246,9 +288,10 @@ video {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-2) 0;
+  padding: var(--space-2) var(--space-2);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+  background: var(--ink);
   font-family: var(--font-micro);
   font-size: var(--text-micro);
   line-height: var(--line-micro);
@@ -273,6 +316,57 @@ video {
   content: "/";
   margin: 0 var(--space-2);
   color: var(--line-strong);
+}
+
+.scene-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2);
+  background: var(--ink);
+  color: var(--faint);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+}
+
+.scene-state {
+  color: var(--cyan);
+}
+
+.scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.scene-btn {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.scene-btn:hover:not(:disabled) {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.scene-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.scene-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 /* ------------------------------------------------------------------- page */
@@ -329,6 +423,8 @@ main {
 
 .stage {
   min-width: 0;
+  padding-bottom: var(--space-4);
+  background: var(--ink);
 }
 
 .plate-grid {
@@ -549,8 +645,9 @@ main {
 
 .rail {
   min-width: 0;
-  padding-left: var(--space-8);
+  padding: var(--space-4) var(--space-4) var(--space-6) var(--space-8);
   border-left: 1px solid var(--line);
+  background: var(--ink);
 }
 
 .presets {
@@ -1073,8 +1170,9 @@ progress:indeterminate {
 .result-section,
 .history-section {
   margin-top: var(--space-12);
-  padding-top: var(--space-6);
+  padding: var(--space-6) var(--space-4);
   border-top: 1px solid var(--line);
+  background: var(--ink);
 }
 
 .result-grid {
@@ -1456,6 +1554,10 @@ progress:indeterminate {
 
   .tagline {
     margin-top: var(--space-6);
+  }
+
+  .scene-bar {
+    flex-wrap: wrap;
   }
 
   .plate-grid {

@@ -126,8 +126,9 @@ class WebApiTest(unittest.TestCase):
         index = self.client.get("/")
         self.assertEqual(index.status_code, 200)
         self.assertIn(b"FOUNDHIDDEN", index.data)
+        self.assertIn(b'id="spaceScene"', index.data)
         index.close()
-        for asset in ("app.js", "style.css"):
+        for asset in ("app.js", "space.js", "style.css"):
             response = self.client.get(f"/static/{asset}")
             self.assertEqual(response.status_code, 200, asset)
             self.assertGreater(len(response.data), 1000)

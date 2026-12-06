@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <canvas id="spaceScene" aria-hidden="true"></canvas>
   <header class="masthead">
     <div class="masthead-top">
       <div class="brand">
@@ -27,6 +28,13 @@
     <div class="spec-strip" aria-label="当前参数">
       <span class="spec-label">SPEC</span>
       <div class="spec-values" id="specValues"></div>
+    </div>
+    <div class="scene-bar">
+      <span class="scene-state" id="sceneState" aria-live="polite">星场运行中 · 拖动空白处改变视角</span>
+      <div class="scene-actions">
+        <button type="button" class="scene-btn" id="sceneToggle" aria-pressed="false">暂停星场</button>
+        <button type="button" class="scene-btn" id="sceneReset">视角复位</button>
+      </div>
     </div>
   </header>
 
@@ -263,6 +271,7 @@
     </div>
   </dialog>
 
+  <script src="/static/space.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
