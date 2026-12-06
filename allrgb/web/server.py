@@ -23,9 +23,28 @@ from .jobs import (
     WebConfig,
     _valid_job_id,
 )
+from .presets import (
+    PresetConflict,
+    PresetError,
+    PresetNotFound,
+    PresetReadOnly,
+    PresetStore,
+)
 
 STATIC_DIR = Path(__file__).with_name("static")
 MAX_UPLOAD_MB = 32
+
+
+def preset_error_response(exc: Exception) -> tuple:
+    if isinstance(exc, PresetReadOnly):
+        status = 403
+    elif isinstance(exc, PresetNotFound):
+        status = 404
+    elif isinstance(exc, PresetConflict):
+        status = 409
+    else:
+        status = 400
+    return jsonify({"error": str(exc)}), status
 
 
 def create_app(
@@ -51,6 +70,8 @@ def create_app(
     )
     app.config["JESEN_MANAGER"] = manager
     app.extensions["jesen"] = manager
+    preset_store = PresetStore(manager.data_dir)
+    app.config["FOUNDHIDDEN_PRESETS"] = preset_store
 
     preview_cache: dict[int, bytes] = {}
 
@@ -123,6 +144,56 @@ def create_app(
             mimetype="image/png",
             max_age=3600,
         )
+
+    @app.get("/api/presets")
+    def api_presets():
+        return jsonify(preset_store.list_all())
+
+    @app.post("/api/presets")
+    def api_create_preset():
+        require_token()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": "preset payload must be a JSON object"}), 400
+        try:
+            item = preset_store.create(payload.get("name"), payload.get("config"))
+        except (ConfigError, PresetError) as exc:
+            return preset_error_response(exc)
+        return jsonify({"preset": item}), 201
+
+    @app.put("/api/presets/<preset_id>")
+    def api_update_preset(preset_id: str):
+        require_token()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": "preset payload must be a JSON object"}), 400
+        try:
+            item = preset_store.update(
+                preset_id,
+                name=payload.get("name"),
+                config=payload.get("config"),
+            )
+        except (ConfigError, PresetError) as exc:
+            return preset_error_response(exc)
+        return jsonify({"preset": item})
+
+    @app.delete("/api/presets/<preset_id>")
+    def api_delete_preset(preset_id: str):
+        require_token()
+        try:
+            preset_store.delete(preset_id)
+        except (ConfigError, PresetError) as exc:
+            return preset_error_response(exc)
+        return jsonify({"deleted": True})
+
+    @app.post("/api/presets/<preset_id>/default")
+    def api_default_preset(preset_id: str):
+        require_token()
+        try:
+            item = preset_store.set_default(preset_id)
+        except (ConfigError, PresetError) as exc:
+            return preset_error_response(exc)
+        return jsonify({"preset": item})
 
     @app.post("/api/jobs")
     def api_create_job():

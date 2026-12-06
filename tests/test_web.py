@@ -129,6 +129,8 @@ class WebApiTest(unittest.TestCase):
         self.assertIn(b'id="spaceScene"', index.data)
         self.assertIn(b'class="params"', index.data)
         self.assertIn(b'id="configSummary"', index.data)
+        self.assertIn(b'id="presetList"', index.data)
+        self.assertIn(b'id="presetDialog"', index.data)
         self.assertNotIn(b'class="advanced"', index.data)
         index.close()
         for asset in ("app.js", "space.js", "style.css"):

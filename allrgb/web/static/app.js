@@ -32,6 +32,13 @@ const state = {
   targetUrl: null,
   sourceBits: 12,
   preset: "fast",
+  userPresetId: null,
+  userPresetName: null,
+  presets: [],
+  defaultPresetId: null,
+  settingsTouched: false,
+  presetDialogMode: null,
+  presetDialogPreset: null,
   syncing: false,
 };
 
@@ -61,6 +68,7 @@ async function init() {
     state.token = info.token;
     setAutoSourcePreview();
     updateStartState();
+    await loadPresets();
   } catch (error) {
     $("runHint").textContent = "本地服务未连接，请确认 foundhidden-web 正在运行。";
     $("runHint").classList.add("warn");
@@ -109,11 +117,20 @@ function bindEvents() {
   window.addEventListener("drop", (event) => event.preventDefault());
 
   document.querySelectorAll(".preset").forEach((button) => {
-    button.addEventListener("click", () => applyPreset(button.dataset.preset));
+    button.addEventListener("click", () => {
+      state.settingsTouched = true;
+      applyPreset(button.dataset.preset);
+    });
   });
+  $("savePresetBtn").addEventListener("click", () => openPresetDialog("save"));
+  $("presetList").addEventListener("click", onPresetListClick);
+  $("presetDialogClose").addEventListener("click", closePresetDialog);
+  $("presetDialogCancel").addEventListener("click", closePresetDialog);
+  $("presetForm").addEventListener("submit", onPresetDialogSubmit);
 
   const onParamChanged = () => {
     if (state.syncing) return;
+    state.settingsTouched = true;
     markCustom();
     refreshSettings();
   };
@@ -358,43 +375,63 @@ function setTarget(blob, label) {
 function applyPreset(name) {
   const preset = PRESETS[name];
   if (!preset) return;
+  applyConfig(preset, {builtinId: name});
+}
+
+function applyConfig(config, {builtinId = null, userPreset = null} = {}) {
   state.syncing = true;
-  $("gridSelect").value = `${preset.bits},${preset.size}`;
-  $("solverSelect").value = preset.solver;
-  $("lambdaRange").value = String(preset.lam);
-  $("lambdaAuto").checked = false;
-  $("framesInput").value = String(preset.frames);
-  $("fpsSelect").value = String(preset.fps);
-  $("renderSelect").value = preset.render;
-  $("supersampleSelect").value = String(preset.supersample);
-  $("colorSpaceSelect").value = preset.color_space;
-  $("pixFmtSelect").value = preset.pix_fmt;
+  $("gridSelect").value = `${config.bits},${config.size}`;
+  $("solverSelect").value = config.solver;
+  const lam = config.lam === "auto" ? 0.5 : Number(config.lam);
+  $("lambdaRange").value = String(Number.isFinite(lam) ? lam : 0.5);
+  $("lambdaAuto").checked = config.lam === "auto";
+  $("framesInput").value = String(config.frames);
+  $("fpsSelect").value = String(config.fps);
+  $("renderSelect").value = config.render;
+  $("supersampleSelect").value = String(config.supersample);
+  $("colorSpaceSelect").value = config.color_space;
+  $("pixFmtSelect").value = config.pix_fmt;
   state.syncing = false;
-  state.preset = name;
-  document.querySelectorAll(".preset").forEach((button) => {
-    const active = button.dataset.preset === name;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
+  state.preset = builtinId;
+  state.userPresetId = userPreset ? userPreset.id : null;
+  state.userPresetName = userPreset ? userPreset.name : null;
+  updatePresetButtons();
   updatePresetBadge();
   refreshSettings();
   if (!state.sourceBlob) setAutoSourcePreview();
 }
 
+function applyUserPreset(preset) {
+  state.settingsTouched = true;
+  applyConfig(preset.config, {userPreset: preset});
+}
+
 function markCustom() {
   state.preset = null;
-  document.querySelectorAll(".preset").forEach((button) => {
-    button.classList.remove("active");
-    button.setAttribute("aria-pressed", "false");
-  });
+  state.userPresetId = null;
+  state.userPresetName = null;
+  updatePresetButtons();
   updatePresetBadge();
+}
+
+function updatePresetButtons() {
+  document.querySelectorAll(".preset").forEach((button) => {
+    const active = button.dataset.preset === state.preset;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  document.querySelectorAll(".saved-item").forEach((item) => {
+    item.classList.toggle("active", item.dataset.id === state.userPresetId);
+  });
 }
 
 function updatePresetBadge() {
   const badge = $("presetCurrent");
   if (!badge) return;
-  const label = state.preset ? PRESET_LABELS[state.preset] : null;
-  badge.textContent = label ? `预设：${label}` : "自定义参数";
+  const label = state.preset
+    ? `预设：${PRESET_LABELS[state.preset]}`
+    : state.userPresetName ? `方案：${state.userPresetName}` : null;
+  badge.textContent = label || "自定义参数";
   badge.classList.toggle("custom", !label);
 }
 
@@ -403,6 +440,223 @@ function refreshSettings() {
   updateSpecStrip();
   updateConfigSummary();
   updateStartState();
+}
+
+// ------------------------------------------------------------ preset library
+
+async function loadPresets({applyDefault = true} = {}) {
+  try {
+    const data = await fetchJson("/api/presets");
+    state.presets = Array.isArray(data.presets) ? data.presets : [];
+    state.defaultPresetId = data.default || null;
+    renderPresetList();
+    if (applyDefault && !state.settingsTouched && state.defaultPresetId) {
+      const preset = state.presets.find((item) => item.id === state.defaultPresetId);
+      if (preset) {
+        if (preset.builtin) applyConfig(preset.config, {builtinId: preset.id});
+        else applyConfig(preset.config, {userPreset: preset});
+      }
+    }
+  } catch (error) {
+    // The built-in presets remain usable if the library endpoint is unavailable.
+  }
+}
+
+function presetSummary(config) {
+  const solver = config.solver === "approx" ? "Sinkhorn" : "LAP";
+  return `${config.bits}-bit · ${config.size}×${config.size} · ${solver}`;
+}
+
+function savedAction(action, label, preset) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.action = action;
+  button.dataset.id = preset.id;
+  button.textContent = label;
+  button.setAttribute("aria-label", `${label} ${preset.name}`);
+  if (action === "default" && preset.default) button.classList.add("is-default");
+  return button;
+}
+
+function makeSavedPreset(preset) {
+  const item = document.createElement("div");
+  item.className = "saved-item";
+  item.dataset.id = preset.id;
+  if (state.userPresetId === preset.id) item.classList.add("active");
+
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.className = "saved-apply";
+  apply.dataset.action = "apply";
+  apply.dataset.id = preset.id;
+  const name = document.createElement("strong");
+  name.textContent = preset.name;
+  const meta = document.createElement("small");
+  meta.textContent = presetSummary(preset.config);
+  apply.append(name, meta);
+
+  const actions = document.createElement("div");
+  actions.className = "saved-actions";
+  actions.append(
+    savedAction("default", preset.default ? "默认" : "设默认", preset),
+    savedAction("rename", "改名", preset),
+    savedAction("delete", "删除", preset),
+  );
+  item.append(apply, actions);
+  return item;
+}
+
+function renderPresetList() {
+  const users = state.presets.filter((item) => !item.builtin);
+  $("presetList").replaceChildren(...users.map(makeSavedPreset));
+  $("presetEmpty").hidden = users.length > 0;
+}
+
+function onPresetListClick(event) {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const preset = state.presets.find((item) => item.id === button.dataset.id);
+  if (!preset) return;
+  if (button.dataset.action === "apply") applyUserPreset(preset);
+  else if (button.dataset.action === "default") setDefaultPreset(preset);
+  else if (button.dataset.action === "rename") openPresetDialog("rename", preset);
+  else if (button.dataset.action === "delete") openPresetDialog("delete", preset);
+}
+
+async function setDefaultPreset(preset) {
+  try {
+    await fetchJson(`/api/presets/${preset.id}/default`, {
+      method: "POST",
+      headers: {"X-Jesen-Token": state.token},
+    });
+    await loadPresets({applyDefault: false});
+    notify(`默认方案：${preset.name}`);
+  } catch (error) {
+    notify(`无法设为默认：${error.message}`);
+  }
+}
+
+function openPresetDialog(mode, preset = null) {
+  state.presetDialogMode = mode;
+  state.presetDialogPreset = preset;
+  const dialog = $("presetDialog");
+  const nameRow = $("presetNameRow");
+  const nameInput = $("presetNameInput");
+  const confirm = $("presetDialogConfirm");
+  $("presetDialogError").hidden = true;
+
+  if (mode === "save") {
+    $("presetDialogTitle").textContent = "保存当前参数";
+    $("presetDialogText").textContent = "把当前配置保存为命名方案。";
+    nameRow.hidden = false;
+    nameInput.value = "我的方案";
+    confirm.textContent = "保存";
+  } else if (mode === "rename") {
+    $("presetDialogTitle").textContent = "重命名方案";
+    $("presetDialogText").textContent = `重命名「${preset.name}」。`;
+    nameRow.hidden = false;
+    nameInput.value = preset.name;
+    confirm.textContent = "重命名";
+  } else {
+    $("presetDialogTitle").textContent = "删除方案";
+    $("presetDialogText").textContent = `确定删除「${preset.name}」？此操作不可撤销。`;
+    nameRow.hidden = true;
+    confirm.textContent = "删除";
+  }
+
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+  if (mode !== "delete") {
+    nameInput.focus();
+    nameInput.select();
+  }
+}
+
+function closePresetDialog() {
+  const dialog = $("presetDialog");
+  if (typeof dialog.close === "function") dialog.close();
+  else dialog.removeAttribute("open");
+  state.presetDialogMode = null;
+  state.presetDialogPreset = null;
+}
+
+function showPresetDialogError(message) {
+  const error = $("presetDialogError");
+  error.hidden = false;
+  error.textContent = message;
+}
+
+async function onPresetDialogSubmit(event) {
+  event.preventDefault();
+  const mode = state.presetDialogMode;
+  const preset = state.presetDialogPreset;
+  const name = $("presetNameInput").value.trim();
+  const confirm = $("presetDialogConfirm");
+  $("presetDialogError").hidden = true;
+
+  if (mode !== "delete" && !name) {
+    showPresetDialogError("请输入方案名称。");
+    return;
+  }
+  if (mode === "save") {
+    const configError = validateConfig(readConfig());
+    if (configError) {
+      showPresetDialogError(configError);
+      return;
+    }
+  }
+
+  confirm.disabled = true;
+  try {
+    if (mode === "save") {
+      const data = await fetchJson("/api/presets", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Jesen-Token": state.token,
+        },
+        body: JSON.stringify({name, config: readConfig()}),
+      });
+      state.settingsTouched = true;
+      state.preset = null;
+      state.userPresetId = data.preset.id;
+      state.userPresetName = data.preset.name;
+      updatePresetButtons();
+      updatePresetBadge();
+      notify(`已保存方案：${data.preset.name}`);
+    } else if (mode === "rename") {
+      const data = await fetchJson(`/api/presets/${preset.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Jesen-Token": state.token,
+        },
+        body: JSON.stringify({name}),
+      });
+      if (state.userPresetId === preset.id) {
+        state.userPresetName = data.preset.name;
+        updatePresetBadge();
+      }
+      notify(`已重命名：${data.preset.name}`);
+    } else {
+      await fetchJson(`/api/presets/${preset.id}`, {
+        method: "DELETE",
+        headers: {"X-Jesen-Token": state.token},
+      });
+      if (state.userPresetId === preset.id) {
+        state.userPresetId = null;
+        state.userPresetName = null;
+        updatePresetBadge();
+      }
+      notify(`已删除方案：${preset.name}`);
+    }
+    closePresetDialog();
+    await loadPresets({applyDefault: false});
+  } catch (error) {
+    showPresetDialogError(error.message);
+  } finally {
+    confirm.disabled = false;
+  }
 }
 
 function updateLambdaLabel() {

@@ -123,6 +123,15 @@
         </div>
         <div class="preset-current" id="presetCurrent" aria-live="polite">预设：速览</div>
 
+        <section class="saved-presets" aria-labelledby="savedPresetsTitle">
+          <div class="saved-head">
+            <h3 id="savedPresetsTitle">我的方案</h3>
+            <button type="button" class="link-btn" id="savePresetBtn">保存当前</button>
+          </div>
+          <div class="saved-list" id="presetList"></div>
+          <p class="hint" id="presetEmpty">还没有保存的方案。</p>
+        </section>
+
         <section class="params" aria-labelledby="paramsTitle">
           <div class="params-head">
             <h3 id="paramsTitle">全部参数</h3>
@@ -274,6 +283,27 @@
         <button type="button" id="cropConfirm" class="primary">使用这张图</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="presetDialog" class="crop-dialog preset-dialog">
+    <form id="presetForm" method="dialog">
+      <div class="crop-head">
+        <div>
+          <span class="crop-kicker">PRESET</span>
+          <h2 id="presetDialogTitle">保存方案</h2>
+        </div>
+        <button type="button" class="icon-btn" id="presetDialogClose" aria-label="关闭">✕</button>
+      </div>
+      <p class="hint" id="presetDialogText"></p>
+      <label class="preset-name-row" id="presetNameRow">方案名称
+        <input id="presetNameInput" type="text" maxlength="40" autocomplete="off">
+      </label>
+      <p class="config-warning" id="presetDialogError" hidden></p>
+      <div class="crop-actions">
+        <button type="button" id="presetDialogCancel">取消</button>
+        <button type="submit" id="presetDialogConfirm" class="primary">保存</button>
+      </div>
+    </form>
   </dialog>
 
   <script src="/static/space.js"></script>
