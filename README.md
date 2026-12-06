@@ -315,3 +315,7 @@ Code and the generated example image are MIT licensed; see [LICENSE](LICENSE).
 The original video, its narration, and its visuals belong to LEMMiNO. This
 project is an independent implementation of the described mechanism and does
 not include any video assets.
+
+The web UI bundles [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font)
+by TakWolf under the SIL Open Font License 1.1. The license text and upstream
+component licenses are in `allrgb/web/static/fonts/`.

@@ -32,7 +32,11 @@ jesen-web = "allrgb.web.server:entry"  # compatibility alias
 include = ["allrgb*"]
 
 [tool.setuptools.package-data]
-"allrgb.web" = ["static/*"]
+"allrgb.web" = [
+    "static/*",
+    "static/fonts/*",
+    "static/fonts/LICENSES/*/*",
+]
 
 [tool.ruff]
 target-version = "py310"

@@ -133,6 +133,18 @@ class WebApiTest(unittest.TestCase):
             self.assertGreater(len(response.data), 1000)
             response.close()
 
+    def test_pixel_font_assets(self) -> None:
+        for size in (8, 10, 12):
+            name = f"fusion-pixel-{size}px-proportional-zh_hans.otf.woff2"
+            response = self.client.get(f"/static/fonts/{name}")
+            self.assertEqual(response.status_code, 200, name)
+            self.assertGreater(len(response.data), 1000)
+            response.close()
+        license_file = self.client.get("/static/fonts/OFL.txt")
+        self.assertEqual(license_file.status_code, 200)
+        self.assertIn(b"SIL OPEN FONT LICENSE", license_file.data)
+        license_file.close()
+
     def test_info_and_source_preview(self) -> None:
         info = self.client.get("/api/info").get_json()
         self.assertEqual(info["token"], self.token)
