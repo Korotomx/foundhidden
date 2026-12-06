@@ -253,11 +253,13 @@
         </div>
 
         <div id="progressPanel" hidden>
+          <canvas id="gravityCanvas" class="gravity-canvas" width="320" height="120" aria-hidden="true"></canvas>
           <div class="progress-head">
             <span id="stageLabel">准备中</span>
             <span id="elapsedLabel">0:00</span>
           </div>
-          <progress id="progressBar" max="1" aria-label="转换进度"></progress>
+          <div class="progress-track" id="progressTrack" role="progressbar" aria-label="转换进度" aria-valuemin="0" aria-valuemax="32" aria-valuenow="0"></div>
+          <progress id="progressBar" class="sr-only" max="1" aria-hidden="true"></progress>
           <p id="progressDetail" class="hint"></p>
           <p id="statusLine" class="sr-only" role="status" aria-live="polite"></p>
           <ol class="stage-list" id="stageList">

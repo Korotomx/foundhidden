@@ -142,6 +142,8 @@ class WebApiTest(unittest.TestCase):
         self.assertIn(b'id="particlePlay"', index.data)
         self.assertIn(b'id="compareStage"', index.data)
         self.assertIn(b'id="compareRange"', index.data)
+        self.assertIn(b'id="gravityCanvas"', index.data)
+        self.assertIn(b'id="progressTrack"', index.data)
         self.assertNotIn(b'class="advanced"', index.data)
         index.close()
         for asset in ("app.js", "space.js", "style.css"):

@@ -66,6 +66,22 @@ const state = {
   syncing: false,
 };
 
+const gravity = {
+  canvas: null,
+  ctx: null,
+  particles: [],
+  raf: 0,
+  running: false,
+  wasRunning: false,
+  reduced: particleMotion.matches,
+  progress: 0,
+  stage: "queued",
+  status: "running",
+  finished: false,
+  last: 0,
+  image: null,
+};
+
 const crop = {
   bitmap: null,
   width: 0,
@@ -83,6 +99,7 @@ const crop = {
 
 async function init() {
   bindEvents();
+  ensureProgressSegments();
   updateLambdaLabel();
   applyPreset("fast");
   const local = $("localMeta");
@@ -1488,12 +1505,16 @@ function particleFrame(now) {
 
 function onParticleMotionChange(event) {
   state.particleReduced = event.matches;
+  gravity.reduced = event.matches;
   if (state.particleReduced) {
     stopParticle();
     drawParticle();
     setParticleState("减少动效：显示起点");
+    gravityStop();
+    drawGravity();
   } else {
     setParticleState("可以播放");
+    if (!gravity.finished) gravityRun();
   }
   setParticleButtons();
 }
@@ -1505,9 +1526,202 @@ function onParticleVisibility() {
       stopParticle();
       setParticleState("已暂停（标签页隐藏）");
     }
-  } else if (state.particleWasPlaying) {
-    state.particleWasPlaying = false;
-    startParticle();
+    if (gravity.running) {
+      gravity.wasRunning = true;
+      gravityStop();
+    }
+  } else {
+    if (state.particleWasPlaying) {
+      state.particleWasPlaying = false;
+      startParticle();
+    }
+    if (gravity.wasRunning) {
+      gravity.wasRunning = false;
+      gravityRun();
+    }
+  }
+}
+
+const GRAVITY_COLORS = [
+  "#ff5a36", "#ff9a4c", "#ffd27a", "#74e4ff", "#86e0a1", "#f2eee3",
+];
+const GRAVITY_STAGE_PROGRESS = {
+  queued: 0,
+  loading: 0.05,
+  lambda: 0.1,
+  assignment: 0.16,
+  assigned: 0.3,
+  static: 0.4,
+  simulate: 0.5,
+  rendering: 0.72,
+  encoding: 0.94,
+  done: 1,
+};
+
+function ensureGravity() {
+  if (gravity.ctx) return true;
+  const canvas = $("gravityCanvas");
+  if (!canvas) return false;
+  const context = canvas.getContext("2d");
+  if (!context) return false;
+  context.imageSmoothingEnabled = false;
+  gravity.canvas = canvas;
+  gravity.ctx = context;
+  return true;
+}
+
+function gravityParticles() {
+  const count = 96;
+  const colors = state.previewData && Array.isArray(state.previewData.colors)
+    ? state.previewData.colors
+    : null;
+  gravity.particles = Array.from({length: count}, (_, index) => {
+    const color = colors
+      ? colors[Math.floor((index * colors.length) / count)]
+      : null;
+    return {
+      angle: Math.random() * Math.PI * 2,
+      speed: 0.35 + Math.random() * 1.1,
+      radius: 0.55 + Math.random() * 0.45,
+      color: color
+        ? `rgb(${color[0]}, ${color[1]}, ${color[2]})`
+        : GRAVITY_COLORS[index % GRAVITY_COLORS.length],
+    };
+  });
+}
+
+function gravityRun() {
+  if (gravity.running || gravity.finished || gravity.reduced) {
+    drawGravity();
+    return;
+  }
+  gravity.running = true;
+  gravity.last = 0;
+  gravity.raf = requestAnimationFrame(gravityFrame);
+}
+
+function gravityStop() {
+  if (gravity.raf) cancelAnimationFrame(gravity.raf);
+  gravity.raf = 0;
+  gravity.running = false;
+}
+
+function gravityStart() {
+  if (!ensureGravity()) return;
+  gravityStop();
+  gravity.finished = false;
+  gravity.status = "running";
+  gravity.stage = "queued";
+  gravity.progress = 0;
+  gravity.image = null;
+  gravity.reduced = particleMotion.matches;
+  gravityParticles();
+  gravityRun();
+}
+
+function gravitySet(progress = {}, stage = "queued", status = "running") {
+  if (!ensureGravity()) return;
+  gravity.stage = stage;
+  gravity.status = status;
+  if (progress.mode === "determinate") {
+    gravity.progress = Math.max(0, Math.min(1, Number(progress.value) || 0));
+  } else {
+    gravity.progress = Math.max(
+      gravity.progress,
+      GRAVITY_STAGE_PROGRESS[stage] || gravity.progress
+    );
+  }
+  if (gravity.reduced || !gravity.running) drawGravity();
+}
+
+function gravityFinish(status, imageUrl = null) {
+  if (!ensureGravity()) return;
+  gravityStop();
+  gravity.finished = true;
+  gravity.status = status;
+  if (status === "done") gravity.progress = 1;
+  if (status === "done" && imageUrl) {
+    const image = new Image();
+    image.onload = () => {
+      gravity.image = image;
+      drawGravity();
+    };
+    image.src = imageUrl;
+  }
+  drawGravity();
+}
+
+function gravityFrame(now) {
+  if (!gravity.running) return;
+  if (!gravity.last) gravity.last = now;
+  const elapsed = (now - gravity.last) / 1000;
+  if (elapsed < 1 / 24) {
+    gravity.raf = requestAnimationFrame(gravityFrame);
+    return;
+  }
+  const dt = Math.min(0.08, elapsed);
+  gravity.last = now;
+  const target = 0.82 - 0.68 * gravity.progress;
+  for (const particle of gravity.particles) {
+    particle.angle += particle.speed * dt * (0.8 + gravity.progress * 1.6);
+    particle.radius += (target - particle.radius) * Math.min(1, dt * 2.2);
+    if (particle.radius < 0.1 && gravity.progress < 0.97) {
+      particle.radius = 0.9 + Math.random() * 0.12;
+      particle.angle = Math.random() * Math.PI * 2;
+    }
+  }
+  drawGravity();
+  gravity.raf = requestAnimationFrame(gravityFrame);
+}
+
+function drawGravity() {
+  if (!ensureGravity()) return;
+  const context = gravity.ctx;
+  const width = 320;
+  const height = 120;
+  const cx = 160;
+  const cy = 60;
+  const maxR = 46;
+  context.fillStyle = "#05070a";
+  context.fillRect(0, 0, width, height);
+
+  const ring = gravity.status === "error"
+    ? "#ff7b6b"
+    : gravity.status === "cancelled" || gravity.status === "interrupted"
+      ? "#6d786f"
+      : "#ff9a4c";
+  for (let index = 0; index < 120; index += 1) {
+    const angle = (index / 120) * Math.PI * 2;
+    const x = Math.round(cx + Math.cos(angle) * 34);
+    const y = Math.round(cy + Math.sin(angle) * 11);
+    context.fillStyle = index % 7 === 0 ? "#ffd27a" : ring;
+    context.fillRect(x, y, 1, 1);
+  }
+
+  const holeRadius = 12;
+  for (let y = -holeRadius; y <= holeRadius; y += 1) {
+    const span = Math.sqrt(Math.max(0, holeRadius * holeRadius - y * y));
+    context.fillStyle = "#010306";
+    context.fillRect(Math.round(cx - span), Math.round(cy + y),
+      Math.round(span * 2) + 1, 1);
+  }
+  for (let index = 0; index < 80; index += 1) {
+    const angle = (index / 80) * Math.PI * 2;
+    context.fillStyle = index % 5 === 0 ? "#fff0c4" : "#ffb15c";
+    context.fillRect(Math.round(cx + Math.cos(angle) * 14),
+      Math.round(cy + Math.sin(angle) * 14), 1, 1);
+  }
+
+  if (gravity.finished && gravity.image && gravity.status === "done") {
+    context.drawImage(gravity.image, cx - 40, cy - 40, 80, 80);
+    return;
+  }
+
+  for (const particle of gravity.particles) {
+    const x = cx + Math.cos(particle.angle) * particle.radius * maxR;
+    const y = cy + Math.sin(particle.angle) * particle.radius * maxR * 0.52;
+    context.fillStyle = particle.color;
+    context.fillRect(Math.round(x), Math.round(y), 2, 2);
   }
 }
 
@@ -1566,6 +1780,8 @@ async function startJob() {
     $("stageLabel").textContent = "任务已提交";
     $("progressDetail").textContent = "";
     resetStages();
+    renderProgressSegments({mode: "indeterminate", value: 0}, "queued");
+    gravityStart();
     pollJob(data.id);
   } catch (error) {
     $("runHint").textContent = `无法开始：${error.message}`;
@@ -1603,6 +1819,8 @@ function renderJob(data) {
   } else {
     $("progressBar").removeAttribute("value");
   }
+  renderProgressSegments(progress, data.status);
+  gravitySet(progress, data.stage, data.status);
 
   const detail = [];
   if (data.stage === "rendering") {
@@ -1622,6 +1840,35 @@ function renderJob(data) {
     $("errorLog").hidden = false;
     $("errorLog").textContent = data.error;
   }
+}
+
+function ensureProgressSegments() {
+  const track = $("progressTrack");
+  if (!track || track.children.length) return;
+  track.replaceChildren(...Array.from({length: 32}, () => {
+    const block = document.createElement("span");
+    block.className = "progress-block";
+    return block;
+  }));
+}
+
+function renderProgressSegments(progress = {}, status = "running") {
+  ensureProgressSegments();
+  const track = $("progressTrack");
+  const determinate = progress.mode === "determinate";
+  const value = determinate ? Math.max(0, Math.min(1, Number(progress.value) || 0)) : 0;
+  const active = determinate ? Math.round(value * 32) : 8;
+  track.classList.toggle("indeterminate", !determinate);
+  track.classList.toggle("error", status === "error");
+  track.classList.toggle("cancelled", status === "cancelled" || status === "interrupted");
+  [...track.children].forEach((block, index) => {
+    block.classList.toggle("on", index < active);
+    block.classList.toggle("current", determinate && active > 0 && active < 32 && index === active - 1);
+  });
+  track.setAttribute("aria-valuenow", String(active));
+  track.setAttribute("aria-valuetext", determinate
+    ? `${status}，${Math.round(value * 100)}%`
+    : `${status}，进行中`);
 }
 
 function renderStages(stage) {
@@ -1655,6 +1902,11 @@ function finishJob(data) {
   $("startBtn").disabled = false;
   clearTimeout(state.pollTimer);
   updateStartState();
+  const finalProgress = data.status === "done"
+    ? {mode: "determinate", value: 1}
+    : (state.job && state.job.progress) || {mode: "determinate", value: 0};
+  renderProgressSegments(finalProgress, data.status);
+  gravityFinish(data.status, data.status === "done" ? data.result && data.result.final : null);
   if (data.status === "done") {
     $("progressBar").value = 1;
     $("progressDetail").textContent = "完成。";

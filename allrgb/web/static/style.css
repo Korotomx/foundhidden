@@ -1566,6 +1566,55 @@ button.ghost:hover:not(:disabled) {
   border-top: 1px solid var(--line);
 }
 
+.gravity-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--line);
+  background: #020304;
+  image-rendering: pixelated;
+}
+
+.progress-track {
+  display: grid;
+  grid-template-columns: repeat(32, minmax(0, 1fr));
+  gap: 2px;
+  height: 16px;
+  margin-top: var(--space-2);
+}
+
+.progress-block {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.progress-block.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.progress-block.current {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  animation: pixel-blink 0.9s steps(2, end) infinite;
+}
+
+.progress-track.indeterminate .progress-block.on {
+  animation: pixel-blink 0.9s steps(2, end) infinite;
+}
+
+.progress-track.error .progress-block.on {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.progress-track.cancelled .progress-block.on {
+  border-color: var(--faint);
+  background: var(--faint);
+}
+
 .progress-head {
   display: flex;
   align-items: baseline;
