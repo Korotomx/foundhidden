@@ -100,13 +100,13 @@ class WebApiTest(unittest.TestCase):
         self.addCleanup(self.manager.shutdown)
 
     def post_job(self, config: dict, target: bool = True, source: bool = False,
-                 token: bool = True):
+                 token: bool = True, token_header: str = "X-Jesen-Token"):
         data: dict = {"config": json.dumps(config)}
         if target:
             data["target"] = (io.BytesIO(make_png()), "target.png")
         if source:
             data["source"] = (io.BytesIO(make_png(24)), "source.png")
-        headers = {"X-Jesen-Token": self.token} if token else {}
+        headers = {token_header: self.token} if token else {}
         return self.client.post(
             "/api/jobs", data=data, headers=headers,
             content_type="multipart/form-data",
@@ -222,6 +222,11 @@ class WebApiTest(unittest.TestCase):
         self.assertIn("source", payload["result"])
 
     def test_rejects_invalid_requests(self) -> None:
+        accepted = self.post_job(
+            tiny_config(bits=13),
+            token_header="X-FoundHidden-Token",
+        )
+        self.assertEqual(accepted.status_code, 400)
         self.assertEqual(self.post_job(tiny_config(bits=13)).status_code, 400)
         self.assertEqual(self.post_job(tiny_config(size=128)).status_code, 400)
         self.assertEqual(self.post_job(tiny_config(frames=0)).status_code, 400)

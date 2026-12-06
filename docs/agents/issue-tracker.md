@@ -10,8 +10,9 @@ content and keep old links as historical references.
 
 ## Local source of truth
 
-The vault remains the source of the code. Local specs and tickets live under
-`.scratch/foundhidden-v3/`:
+The vault remains the source of the code. Local specs and tickets live in the
+vault under `.scratch/foundhidden-v3/`; they are planning artifacts and are not
+part of the published mirror:
 
 - `spec.md` — the approved 3.0.0 specification
 - `issues/NN-*.md` — tracer-bullet tickets with blockers and acceptance checks

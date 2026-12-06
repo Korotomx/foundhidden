@@ -603,7 +603,7 @@ function onPresetListClick(event) {
 async function exportPresets() {
   try {
     const response = await fetch("/api/presets/export", {
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
     });
     if (!response.ok) {
       let message = `HTTP ${response.status}`;
@@ -642,7 +642,7 @@ async function importPresets(file) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Jesen-Token": state.token,
+        "X-FoundHidden-Token": state.token,
       },
       body: JSON.stringify(payload),
     });
@@ -661,7 +661,7 @@ async function setDefaultPreset(preset) {
   try {
     await fetchJson(`/api/presets/${preset.id}/default`, {
       method: "POST",
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
     });
     await loadPresets({applyDefault: false});
     notify(`默认方案：${preset.name}`);
@@ -747,7 +747,7 @@ async function onPresetDialogSubmit(event) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Jesen-Token": state.token,
+          "X-FoundHidden-Token": state.token,
         },
         body: JSON.stringify({name, config: readConfig()}),
       });
@@ -763,7 +763,7 @@ async function onPresetDialogSubmit(event) {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "X-Jesen-Token": state.token,
+          "X-FoundHidden-Token": state.token,
         },
         body: JSON.stringify({name}),
       });
@@ -775,7 +775,7 @@ async function onPresetDialogSubmit(event) {
     } else {
       await fetchJson(`/api/presets/${preset.id}`, {
         method: "DELETE",
-        headers: {"X-Jesen-Token": state.token},
+        headers: {"X-FoundHidden-Token": state.token},
       });
       if (state.userPresetId === preset.id) {
         state.userPresetId = null;
@@ -986,7 +986,7 @@ async function runPreview() {
   try {
     const data = await fetchJson("/api/preview", {
       method: "POST",
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
       body: form,
       signal: controller.signal,
     });
@@ -1115,7 +1115,7 @@ async function runTradeoff(signature) {
   try {
     const data = await fetchJson("/api/preview/tradeoff", {
       method: "POST",
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
       body: form,
       signal: controller.signal,
     });
@@ -1764,7 +1764,7 @@ async function startJob() {
   try {
     const data = await fetchJson("/api/jobs", {
       method: "POST",
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
       body: form,
     });
     state.jobId = data.id;
@@ -1933,7 +1933,7 @@ async function cancelJob() {
   try {
     await fetchJson(`/api/jobs/${state.jobId}/cancel`, {
       method: "POST",
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
     });
     $("runHint").textContent = "正在取消…";
   } catch (error) {

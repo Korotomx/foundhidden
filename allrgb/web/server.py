@@ -80,7 +80,11 @@ def create_app(
     preview_cache: dict[int, bytes] = {}
 
     def require_token() -> None:
-        if request.headers.get("X-Jesen-Token") != app.config["JESEN_TOKEN"]:
+        supplied = (
+            request.headers.get("X-FoundHidden-Token")
+            or request.headers.get("X-Jesen-Token")
+        )
+        if supplied != app.config["JESEN_TOKEN"]:
             abort(403)
 
     @app.before_request

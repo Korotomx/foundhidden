@@ -43,7 +43,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[web]"
       - name: Run Web/API smoke tests
-        run: python -m unittest tests.test_web tests.test_progress tests.test_naming -v
+        run: python -m unittest tests.test_web tests.test_progress tests.test_naming tests.test_branding tests.test_presets tests.test_preview -v
 
   package:
     runs-on: ubuntu-latest

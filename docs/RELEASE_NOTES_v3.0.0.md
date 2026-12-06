@@ -51,7 +51,7 @@ pip install -e '.[web]'
 - Old `~/.jesen-web`, `JESEN_WEB_DATA`, and `JESEN_PROGRESS` are still read.
 - On first default startup, old runs are copied into the new data directory.
   The old tree is kept as a backup, and the migration is idempotent.
-- Old presets and runs are not deleted.
+- Old runs are not deleted.
 
 ## Tag
 

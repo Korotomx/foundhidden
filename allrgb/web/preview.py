@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from ..approx import ApproxRepairError, solve_approx
+from ..approx import solve_approx
 from ..assign import normalized_grid, solve_assignment
 from ..colors import make_all_colors
 from .jobs import WebConfig, normalize_image
@@ -341,7 +341,7 @@ class PreviewService:
                     color_space=config.color_space,
                     compute_greedy=False,
                 )
-        except (ApproxRepairError, RuntimeError) as exc:
+        except Exception as exc:
             if requested_solver != "approx":
                 raise PreviewError(str(exc)) from exc
             result = solve_assignment(
