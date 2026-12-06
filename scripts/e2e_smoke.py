@@ -105,6 +105,7 @@ def run(page) -> None:
         )
         page.wait_for_timeout(100)
         assert "80%" in page.locator("#compareAfter").evaluate("(el) => el.style.clipPath")
+        page.wait_for_selector(".history-card", timeout=10000)
         assert page.locator(".history-card").count() >= 1
         assert not console_errors, console_errors
 
