@@ -1,2 +1,5 @@
-include README.md LICENSE
+include README.md LICENSE CHANGELOG.md
 recursive-include allrgb/web/static *
+recursive-include docs *.md
+recursive-include docs/assets *.png
+recursive-include docs/assets *.gif

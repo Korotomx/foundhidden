@@ -17,7 +17,10 @@ const PRESETS = {
   },
 };
 
+const PRESET_LABELS = {fast: "速览", hd: "成片", max: "精算"};
+
 const TERMINAL = new Set(["done", "error", "cancelled", "interrupted"]);
+const particleMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const state = {
   token: null,
@@ -30,7 +33,53 @@ const state = {
   targetUrl: null,
   sourceBits: 12,
   preset: "fast",
+  userPresetId: null,
+  userPresetName: null,
+  presets: [],
+  defaultPresetId: null,
+  settingsTouched: false,
+  presetDialogMode: null,
+  presetDialogPreset: null,
+  previewTimer: null,
+  previewController: null,
+  previewData: null,
+  tradeoffTimer: null,
+  tradeoffController: null,
+  tradeoffData: null,
+  tradeoffSignature: null,
+  particleData: null,
+  particlePositions: null,
+  particleVelocities: null,
+  particleGoals: null,
+  particleColorStyles: null,
+  particleRaf: 0,
+  particlePlaying: false,
+  particleFinished: false,
+  particleLast: 0,
+  particleElapsed: 0,
+  particleReduced: particleMotion.matches,
+  particleWasPlaying: false,
+  compareMode: "target",
+  compareTargetUrl: "",
+  compareSourceUrl: "",
+  compareSplit: 50,
   syncing: false,
+};
+
+const gravity = {
+  canvas: null,
+  ctx: null,
+  particles: [],
+  raf: 0,
+  running: false,
+  wasRunning: false,
+  reduced: particleMotion.matches,
+  progress: 0,
+  stage: "queued",
+  status: "running",
+  finished: false,
+  last: 0,
+  image: null,
 };
 
 const crop = {
@@ -50,15 +99,21 @@ const crop = {
 
 async function init() {
   bindEvents();
+  ensureProgressSegments();
   updateLambdaLabel();
   applyPreset("fast");
+  const local = $("localMeta");
+  if (local) local.textContent = `LOCAL / ${location.host}`;
   try {
     const info = await fetchJson("/api/info");
     state.token = info.token;
     setAutoSourcePreview();
     updateStartState();
+    schedulePreview();
+    scheduleTradeoff();
+    await loadPresets();
   } catch (error) {
-    $("runHint").textContent = "本地服务未连接，请确认 jesen-web 正在运行。";
+    $("runHint").textContent = "本地服务未连接，请确认 foundhidden-web 正在运行。";
     $("runHint").classList.add("warn");
   }
   loadHistory();
@@ -105,26 +160,56 @@ function bindEvents() {
   window.addEventListener("drop", (event) => event.preventDefault());
 
   document.querySelectorAll(".preset").forEach((button) => {
-    button.addEventListener("click", () => applyPreset(button.dataset.preset));
+    button.addEventListener("click", () => {
+      state.settingsTouched = true;
+      applyPreset(button.dataset.preset);
+    });
   });
+  $("savePresetBtn").addEventListener("click", () => openPresetDialog("save"));
+  $("exportPresetBtn").addEventListener("click", exportPresets);
+  $("tradeoffChart").addEventListener("click", onTradeoffChartClick);
+  $("tradeoffChart").addEventListener("keydown", onTradeoffChartKeydown);
+  $("particlePlay").addEventListener("click", toggleParticle);
+  $("particleReset").addEventListener("click", () => {
+    resetParticle({autoplay: !state.particleReduced});
+  });
+  $("compareRange").addEventListener("input", () => {
+    updateCompareSplit($("compareRange").value);
+  });
+  document.querySelectorAll(".compare-mode").forEach((button) => {
+    button.addEventListener("click", () => setCompareMode(button.dataset.compare));
+  });
+  if (particleMotion.addEventListener) {
+    particleMotion.addEventListener("change", onParticleMotionChange);
+  } else if (particleMotion.addListener) {
+    particleMotion.addListener(onParticleMotionChange);
+  }
+  document.addEventListener("visibilitychange", onParticleVisibility);
+  $("importPresetBtn").addEventListener("click", () => $("presetImportInput").click());
+  $("presetImportInput").addEventListener("change", () => {
+    const input = $("presetImportInput");
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (file) importPresets(file);
+  });
+  $("presetList").addEventListener("click", onPresetListClick);
+  $("presetDialogClose").addEventListener("click", closePresetDialog);
+  $("presetDialogCancel").addEventListener("click", closePresetDialog);
+  $("presetForm").addEventListener("submit", onPresetDialogSubmit);
 
+  const onParamChanged = () => {
+    if (state.syncing) return;
+    state.settingsTouched = true;
+    markCustom();
+    refreshSettings();
+  };
   const advanced = [
     "gridSelect", "solverSelect", "lambdaRange", "lambdaAuto", "framesInput",
     "fpsSelect", "renderSelect", "supersampleSelect", "colorSpaceSelect", "pixFmtSelect",
   ];
   for (const id of advanced) {
-    $(id).addEventListener("input", () => {
-      if (state.syncing) return;
-      markCustom();
-      updateLambdaLabel();
-      updateStartState();
-    });
-    $(id).addEventListener("change", () => {
-      if (state.syncing) return;
-      markCustom();
-      updateLambdaLabel();
-      updateStartState();
-    });
+    $(id).addEventListener("input", onParamChanged);
+    $(id).addEventListener("change", onParamChanged);
   }
   $("gridSelect").addEventListener("change", () => {
     if (!state.sourceBlob) setAutoSourcePreview();
@@ -335,11 +420,15 @@ function setSource(blob, label) {
   $("sourceReset").hidden = false;
   $("sourceNote").textContent = `${label} · 使用图片自身颜色（允许重复）`;
   updateStartState();
+  schedulePreview();
+  scheduleTradeoff();
 }
 
 function resetSource() {
   setAutoSourcePreview();
   updateStartState();
+  schedulePreview();
+  scheduleTradeoff();
 }
 
 function setTarget(blob, label) {
@@ -352,6 +441,8 @@ function setTarget(blob, label) {
   $("targetEmpty").hidden = true;
   $("targetNote").textContent = `${label} · 已裁为正方形`;
   updateStartState();
+  schedulePreview();
+  scheduleTradeoff();
 }
 
 // ---------------------------------------------------------------- settings
@@ -359,37 +450,364 @@ function setTarget(blob, label) {
 function applyPreset(name) {
   const preset = PRESETS[name];
   if (!preset) return;
+  applyConfig(preset, {builtinId: name});
+}
+
+function setSelectValue(selectId, value, label) {
+  const select = $(selectId);
+  const text = String(value);
+  if (![...select.options].some((option) => option.value === text)) {
+    const option = document.createElement("option");
+    option.value = text;
+    option.textContent = label;
+    select.append(option);
+  }
+  select.value = text;
+}
+
+function applyConfig(config, {builtinId = null, userPreset = null} = {}) {
   state.syncing = true;
-  $("gridSelect").value = `${preset.bits},${preset.size}`;
-  $("solverSelect").value = preset.solver;
-  $("lambdaRange").value = String(preset.lam);
-  $("lambdaAuto").checked = false;
-  $("framesInput").value = String(preset.frames);
-  $("fpsSelect").value = String(preset.fps);
-  $("renderSelect").value = preset.render;
-  $("supersampleSelect").value = String(preset.supersample);
-  $("colorSpaceSelect").value = preset.color_space;
-  $("pixFmtSelect").value = preset.pix_fmt;
+  setSelectValue(
+    "gridSelect",
+    `${config.bits},${config.size}`,
+    `${config.bits}-bit · ${config.size}×${config.size}`,
+  );
+  $("solverSelect").value = config.solver;
+  const lam = config.lam === "auto" ? 0.5 : Number(config.lam);
+  $("lambdaRange").value = String(Number.isFinite(lam) ? lam : 0.5);
+  $("lambdaAuto").checked = config.lam === "auto";
+  $("framesInput").value = String(config.frames);
+  setSelectValue("fpsSelect", config.fps, `${config.fps} fps`);
+  $("renderSelect").value = config.render;
+  $("supersampleSelect").value = String(config.supersample);
+  $("colorSpaceSelect").value = config.color_space;
+  $("pixFmtSelect").value = config.pix_fmt;
   state.syncing = false;
-  state.preset = name;
-  document.querySelectorAll(".preset").forEach((button) => {
-    const active = button.dataset.preset === name;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
-  $("presetCurrent").hidden = true;
-  updateLambdaLabel();
+  state.preset = builtinId;
+  state.userPresetId = userPreset ? userPreset.id : null;
+  state.userPresetName = userPreset ? userPreset.name : null;
+  updatePresetButtons();
+  updatePresetBadge();
+  refreshSettings();
   if (!state.sourceBlob) setAutoSourcePreview();
-  updateStartState();
+}
+
+function applyUserPreset(preset) {
+  state.settingsTouched = true;
+  applyConfig(preset.config, {userPreset: preset});
 }
 
 function markCustom() {
   state.preset = null;
+  state.userPresetId = null;
+  state.userPresetName = null;
+  updatePresetButtons();
+  updatePresetBadge();
+}
+
+function updatePresetButtons() {
   document.querySelectorAll(".preset").forEach((button) => {
-    button.classList.remove("active");
-    button.setAttribute("aria-pressed", "false");
+    const active = button.dataset.preset === state.preset;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
   });
-  $("presetCurrent").hidden = false;
+  document.querySelectorAll(".saved-item").forEach((item) => {
+    item.classList.toggle("active", item.dataset.id === state.userPresetId);
+  });
+}
+
+function updatePresetBadge() {
+  const badge = $("presetCurrent");
+  if (!badge) return;
+  const label = state.preset
+    ? `预设：${PRESET_LABELS[state.preset]}`
+    : state.userPresetName ? `方案：${state.userPresetName}` : null;
+  badge.textContent = label || "自定义参数";
+  badge.classList.toggle("custom", !label);
+}
+
+function refreshSettings() {
+  updateLambdaLabel();
+  updateSpecStrip();
+  updateConfigSummary();
+  updateStartState();
+  schedulePreview();
+  scheduleTradeoff();
+}
+
+// ------------------------------------------------------------ preset library
+
+async function loadPresets({applyDefault = true} = {}) {
+  try {
+    const data = await fetchJson("/api/presets");
+    state.presets = Array.isArray(data.presets) ? data.presets : [];
+    state.defaultPresetId = data.default || null;
+    if (data.error) notify(`方案库：${data.error}`);
+    renderPresetList();
+    if (applyDefault && !state.settingsTouched && state.defaultPresetId) {
+      const preset = state.presets.find((item) => item.id === state.defaultPresetId);
+      if (preset) {
+        if (preset.builtin) applyConfig(preset.config, {builtinId: preset.id});
+        else applyConfig(preset.config, {userPreset: preset});
+      }
+    }
+  } catch (error) {
+    // The built-in presets remain usable if the library endpoint is unavailable.
+  }
+}
+
+function presetSummary(config) {
+  const solver = config.solver === "approx" ? "Sinkhorn" : "LAP";
+  return `${config.bits}-bit · ${config.size}×${config.size} · ${solver}`;
+}
+
+function savedAction(action, label, preset) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.action = action;
+  button.dataset.id = preset.id;
+  button.textContent = label;
+  button.setAttribute("aria-label", `${label} ${preset.name}`);
+  if (action === "default" && preset.default) button.classList.add("is-default");
+  return button;
+}
+
+function makeSavedPreset(preset) {
+  const item = document.createElement("div");
+  item.className = "saved-item";
+  item.dataset.id = preset.id;
+  if (state.userPresetId === preset.id) item.classList.add("active");
+
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.className = "saved-apply";
+  apply.dataset.action = "apply";
+  apply.dataset.id = preset.id;
+  const name = document.createElement("strong");
+  name.textContent = preset.name;
+  const meta = document.createElement("small");
+  meta.textContent = presetSummary(preset.config);
+  apply.append(name, meta);
+
+  const actions = document.createElement("div");
+  actions.className = "saved-actions";
+  actions.append(
+    savedAction("default", preset.default ? "默认" : "设默认", preset),
+    savedAction("rename", "改名", preset),
+    savedAction("delete", "删除", preset),
+  );
+  item.append(apply, actions);
+  return item;
+}
+
+function renderPresetList() {
+  const users = state.presets.filter((item) => !item.builtin);
+  $("presetList").replaceChildren(...users.map(makeSavedPreset));
+  $("presetEmpty").hidden = users.length > 0;
+}
+
+function onPresetListClick(event) {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const preset = state.presets.find((item) => item.id === button.dataset.id);
+  if (!preset) return;
+  if (button.dataset.action === "apply") applyUserPreset(preset);
+  else if (button.dataset.action === "default") setDefaultPreset(preset);
+  else if (button.dataset.action === "rename") openPresetDialog("rename", preset);
+  else if (button.dataset.action === "delete") openPresetDialog("delete", preset);
+}
+
+async function exportPresets() {
+  try {
+    const response = await fetch("/api/presets/export", {
+      headers: {"X-FoundHidden-Token": state.token},
+    });
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const data = await response.json();
+        message = data.error || message;
+      } catch {
+        // Keep the HTTP status.
+      }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "foundhidden-presets.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify("已导出我的方案。");
+  } catch (error) {
+    notify(`导出失败：${error.message}`);
+  }
+}
+
+async function importPresets(file) {
+  try {
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      throw new Error("文件不是有效 JSON。");
+    }
+    const data = await fetchJson("/api/presets/import?mode=rename", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-FoundHidden-Token": state.token,
+      },
+      body: JSON.stringify(payload),
+    });
+    await loadPresets({applyDefault: false});
+    const report = data.report || {};
+    notify(
+      `导入完成：新增 ${report.imported || 0}，重命名 ${report.renamed || 0}，` +
+      `跳过 ${report.skipped || 0}，覆盖 ${report.overwritten || 0}。`
+    );
+  } catch (error) {
+    notify(`导入失败：${error.message}`);
+  }
+}
+
+async function setDefaultPreset(preset) {
+  try {
+    await fetchJson(`/api/presets/${preset.id}/default`, {
+      method: "POST",
+      headers: {"X-FoundHidden-Token": state.token},
+    });
+    await loadPresets({applyDefault: false});
+    notify(`默认方案：${preset.name}`);
+  } catch (error) {
+    notify(`无法设为默认：${error.message}`);
+  }
+}
+
+function openPresetDialog(mode, preset = null) {
+  state.presetDialogMode = mode;
+  state.presetDialogPreset = preset;
+  const dialog = $("presetDialog");
+  const nameRow = $("presetNameRow");
+  const nameInput = $("presetNameInput");
+  const confirm = $("presetDialogConfirm");
+  $("presetDialogError").hidden = true;
+
+  if (mode === "save") {
+    $("presetDialogTitle").textContent = "保存当前参数";
+    $("presetDialogText").textContent = "把当前配置保存为命名方案。";
+    nameRow.hidden = false;
+    nameInput.value = "我的方案";
+    confirm.textContent = "保存";
+  } else if (mode === "rename") {
+    $("presetDialogTitle").textContent = "重命名方案";
+    $("presetDialogText").textContent = `重命名「${preset.name}」。`;
+    nameRow.hidden = false;
+    nameInput.value = preset.name;
+    confirm.textContent = "重命名";
+  } else {
+    $("presetDialogTitle").textContent = "删除方案";
+    $("presetDialogText").textContent = `确定删除「${preset.name}」？此操作不可撤销。`;
+    nameRow.hidden = true;
+    confirm.textContent = "删除";
+  }
+
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+  if (mode !== "delete") {
+    nameInput.focus();
+    nameInput.select();
+  }
+}
+
+function closePresetDialog() {
+  const dialog = $("presetDialog");
+  if (typeof dialog.close === "function") dialog.close();
+  else dialog.removeAttribute("open");
+  state.presetDialogMode = null;
+  state.presetDialogPreset = null;
+}
+
+function showPresetDialogError(message) {
+  const error = $("presetDialogError");
+  error.hidden = false;
+  error.textContent = message;
+}
+
+async function onPresetDialogSubmit(event) {
+  event.preventDefault();
+  const mode = state.presetDialogMode;
+  const preset = state.presetDialogPreset;
+  const name = $("presetNameInput").value.trim();
+  const confirm = $("presetDialogConfirm");
+  $("presetDialogError").hidden = true;
+
+  if (mode !== "delete" && !name) {
+    showPresetDialogError("请输入方案名称。");
+    return;
+  }
+  if (mode === "save") {
+    const configError = validateConfig(readConfig());
+    if (configError) {
+      showPresetDialogError(configError);
+      return;
+    }
+  }
+
+  confirm.disabled = true;
+  try {
+    if (mode === "save") {
+      const data = await fetchJson("/api/presets", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-FoundHidden-Token": state.token,
+        },
+        body: JSON.stringify({name, config: readConfig()}),
+      });
+      state.settingsTouched = true;
+      state.preset = null;
+      state.userPresetId = data.preset.id;
+      state.userPresetName = data.preset.name;
+      updatePresetButtons();
+      updatePresetBadge();
+      notify(`已保存方案：${data.preset.name}`);
+    } else if (mode === "rename") {
+      const data = await fetchJson(`/api/presets/${preset.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "X-FoundHidden-Token": state.token,
+        },
+        body: JSON.stringify({name}),
+      });
+      if (state.userPresetId === preset.id) {
+        state.userPresetName = data.preset.name;
+        updatePresetBadge();
+      }
+      notify(`已重命名：${data.preset.name}`);
+    } else {
+      await fetchJson(`/api/presets/${preset.id}`, {
+        method: "DELETE",
+        headers: {"X-FoundHidden-Token": state.token},
+      });
+      if (state.userPresetId === preset.id) {
+        state.userPresetId = null;
+        state.userPresetName = null;
+        updatePresetBadge();
+      }
+      notify(`已删除方案：${preset.name}`);
+    }
+    closePresetDialog();
+    await loadPresets({applyDefault: false});
+  } catch (error) {
+    showPresetDialogError(error.message);
+  } finally {
+    confirm.disabled = false;
+  }
 }
 
 function updateLambdaLabel() {
@@ -400,13 +818,12 @@ function updateLambdaLabel() {
 
 function readConfig() {
   const [bits, size] = $("gridSelect").value.split(",").map(Number);
-  const frames = Number($("framesInput").value);
   return {
     bits,
     size,
     solver: $("solverSelect").value,
     lam: $("lambdaAuto").checked ? "auto" : Number($("lambdaRange").value),
-    frames: Number.isFinite(frames) ? frames : 120,
+    frames: Number($("framesInput").value),
     fps: Number($("fpsSelect").value),
     render: $("renderSelect").value,
     supersample: Number($("supersampleSelect").value),
@@ -415,15 +832,929 @@ function readConfig() {
   };
 }
 
+function validateConfig(config) {
+  if (config.bits !== 12 && config.bits !== 14) {
+    return "位数必须是 12 或 14。";
+  }
+  const limit = config.bits === 12 ? 4096 : 16384;
+  const maxSide = Math.floor(Math.sqrt(limit));
+  if (!Number.isInteger(config.size) || config.size < 2 || config.size > maxSide) {
+    return `网格必须是 2 到 ${maxSide} 之间的整数。`;
+  }
+  if (config.solver !== "exact" && config.solver !== "approx") {
+    return "求解器必须是 Exact/LAP 或 Approx/Sinkhorn。";
+  }
+  if (config.lam !== "auto" && (
+    !Number.isFinite(config.lam) || config.lam < 0 || config.lam > 20
+  )) {
+    return "λ 必须在 0 到 20 之间，或勾选自动标定。";
+  }
+  if (!Number.isInteger(config.frames) || config.frames < 1 || config.frames > 600) {
+    return "帧数必须是 1 到 600 之间的整数。";
+  }
+  if (!Number.isInteger(config.fps) || config.fps < 1 || config.fps > 60) {
+    return "帧率必须在 1 到 60 之间。";
+  }
+  if (config.render !== "square" && config.render !== "voronoi") {
+    return "渲染方式必须是 Voronoi 或方块。";
+  }
+  if (![1, 2, 3].includes(config.supersample)) {
+    return "超采样必须是 1×、2× 或 3×。";
+  }
+  if (config.color_space !== "srgb" && config.color_space !== "oklab") {
+    return "色彩空间必须是 sRGB 或 Oklab。";
+  }
+  if (config.pix_fmt !== "yuv420p" && config.pix_fmt !== "yuv444p") {
+    return "像素格式必须是 yuv420p 或 yuv444p。";
+  }
+  return "";
+}
+
+function updateSpecStrip() {
+  const config = readConfig();
+  const side = Number.isFinite(config.size) ? config.size : "—";
+  const colors = Number.isFinite(config.size)
+    ? (config.size * config.size).toLocaleString("en-US")
+    : "—";
+  const lambda = config.lam === "auto"
+    ? "λ auto"
+    : Number.isFinite(config.lam) ? `λ ${Number(config.lam).toFixed(2)}` : "λ —";
+  const frames = Number.isFinite(config.frames) ? config.frames : "—";
+  const values = [
+    `${config.bits}-bit`,
+    `${side} × ${side}`,
+    `${colors} colors`,
+    config.solver === "approx" ? "Sinkhorn" : "LAP",
+    lambda,
+    config.render,
+    config.supersample > 1 ? `${config.supersample}× SS` : null,
+    `${frames} fr`,
+  ].filter(Boolean);
+  $("taglineColors").textContent = colors;
+  $("specValues").replaceChildren(...values.map((value) => {
+    const span = document.createElement("span");
+    span.textContent = value;
+    return span;
+  }));
+}
+
+function updateConfigSummary() {
+  const config = readConfig();
+  const side = Number.isFinite(config.size) ? config.size : "—";
+  const lambda = config.lam === "auto"
+    ? "auto"
+    : Number.isFinite(config.lam) ? Number(config.lam).toFixed(2) : "—";
+  const frames = Number.isFinite(config.frames) ? config.frames : "—";
+  const fps = Number.isFinite(config.fps) ? config.fps : "—";
+  const rows = [
+    ["网格", `${config.bits}-bit · ${side} × ${side}`],
+    ["求解器", config.solver === "approx" ? "Sinkhorn" : "LAP"],
+    ["λ", lambda],
+    ["帧", `${frames} @ ${fps} fps`],
+    ["渲染", `${config.render}${config.supersample > 1 ? ` · ${config.supersample}× SS` : ""}`],
+    ["色彩", config.color_space === "oklab" ? "Oklab" : "sRGB"],
+    ["像素", config.pix_fmt],
+  ];
+  $("configSummary").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "config-row";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    row.append(name, strong);
+    return row;
+  }));
+
+  const warnings = [];
+  if (config.bits === 14 && config.solver === "exact") {
+    warnings.push("14-bit 精确解约 25 分钟、峰值约 4.6 GB；内存不足会失败。");
+  }
+  if (config.pix_fmt === "yuv444p") {
+    warnings.push("yuv444p 部分浏览器无法预览，建议下载后用本地播放器观看。");
+  }
+  const warning = $("configWarning");
+  warning.hidden = warnings.length === 0;
+  warning.textContent = warnings.join(" ");
+}
+
+function setPreviewStatus(text, kind = "") {
+  const status = $("previewStatus");
+  status.textContent = text;
+  status.classList.toggle("busy", kind === "busy");
+  status.classList.toggle("error", kind === "error");
+}
+
+function clearPreview() {
+  if (state.previewTimer) {
+    clearTimeout(state.previewTimer);
+    state.previewTimer = null;
+  }
+  if (state.previewController) {
+    state.previewController.abort();
+    state.previewController = null;
+  }
+  state.previewData = null;
+  const image = $("previewImage");
+  image.hidden = true;
+  image.removeAttribute("src");
+  $("previewEmpty").hidden = false;
+  $("previewMetrics").replaceChildren();
+  setPreviewStatus("等待目标图");
+  clearParticle();
+}
+
+function schedulePreview(delay = 250) {
+  if (state.previewTimer) {
+    clearTimeout(state.previewTimer);
+    state.previewTimer = null;
+  }
+  if (state.previewController) {
+    state.previewController.abort();
+    state.previewController = null;
+  }
+  if (!state.targetBlob || !state.token) {
+    clearPreview();
+    return;
+  }
+  const error = validateConfig(readConfig());
+  if (error) {
+    state.previewData = null;
+    $("previewImage").hidden = true;
+    $("previewEmpty").hidden = false;
+    $("previewMetrics").replaceChildren();
+    setPreviewStatus("参数错误", "error");
+    return;
+  }
+  setPreviewStatus("等待参数…");
+  state.previewTimer = setTimeout(runPreview, delay);
+}
+
+async function runPreview() {
+  state.previewTimer = null;
+  if (!state.targetBlob || !state.token) return;
+  const controller = new AbortController();
+  state.previewController = controller;
+  const form = new FormData();
+  form.append("target", state.targetBlob, "target.png");
+  if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
+  form.append("config", JSON.stringify(readConfig()));
+  setPreviewStatus("计算中…", "busy");
+  try {
+    const data = await fetchJson("/api/preview", {
+      method: "POST",
+      headers: {"X-FoundHidden-Token": state.token},
+      body: form,
+      signal: controller.signal,
+    });
+    if (state.previewController !== controller) return;
+    state.previewData = data;
+    renderPreview(data);
+  } catch (error) {
+    if (controller.signal.aborted || state.previewController !== controller) return;
+    setPreviewStatus("预览不可用", "error");
+    const item = document.createElement("p");
+    item.className = "hint warn";
+    item.textContent = error.message;
+    $("previewMetrics").replaceChildren(item);
+    clearParticle();
+  } finally {
+    if (state.previewController === controller) state.previewController = null;
+  }
+}
+
+function renderPreview(data) {
+  const image = $("previewImage");
+  image.src = data.image;
+  image.hidden = false;
+  $("previewEmpty").hidden = true;
+  const lambda = data.lambda_mode === "auto"
+    ? `auto → ${Number(data.lambda).toFixed(2)}`
+    : Number(data.lambda).toFixed(2);
+  const rows = [
+    ["颜色 MSE", Number(data.mse).toFixed(1)],
+    ["RMSE", Number(data.rmse).toFixed(1)],
+    ["平均位移", Number(data.movement).toFixed(4)],
+    ["λ", lambda],
+    ["求解", data.solver === "approx" ? "Sinkhorn" : "LAP"],
+    ["色彩", data.color_space === "oklab" ? "Oklab" : "sRGB"],
+  ];
+  $("previewMetrics").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "preview-metric";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    row.append(name, strong);
+    return row;
+  }));
+  const timing = Number(data.elapsed_ms).toFixed(0);
+  setPreviewStatus(data.cached ? "缓存" : `完成 · ${timing} ms`);
+  setParticleData(data);
+}
+
+function setTradeoffStatus(text, kind = "") {
+  const status = $("tradeoffStatus");
+  status.textContent = text;
+  status.classList.toggle("busy", kind === "busy");
+  status.classList.toggle("error", kind === "error");
+}
+
+function tradeoffSignature() {
+  const config = readConfig();
+  return [
+    state.targetUrl || "",
+    state.sourceUrl || "",
+    config.bits,
+    config.solver,
+    config.lam,
+    config.color_space,
+  ].join("|");
+}
+
+function clearTradeoff() {
+  if (state.tradeoffTimer) {
+    clearTimeout(state.tradeoffTimer);
+    state.tradeoffTimer = null;
+  }
+  if (state.tradeoffController) {
+    state.tradeoffController.abort();
+    state.tradeoffController = null;
+  }
+  state.tradeoffData = null;
+  state.tradeoffSignature = null;
+  $("tradeoffChart").replaceChildren();
+  $("tradeoffChips").replaceChildren();
+  setTradeoffStatus("等待目标图");
+}
+
+function scheduleTradeoff(delay = 450) {
+  if (state.tradeoffTimer) {
+    clearTimeout(state.tradeoffTimer);
+    state.tradeoffTimer = null;
+  }
+  if (state.tradeoffController) {
+    state.tradeoffController.abort();
+    state.tradeoffController = null;
+  }
+  if (!state.targetBlob || !state.token) {
+    clearTradeoff();
+    return;
+  }
+  const error = validateConfig(readConfig());
+  if (error) {
+    clearTradeoff();
+    setTradeoffStatus("参数错误", "error");
+    return;
+  }
+  const signature = tradeoffSignature();
+  if (signature === state.tradeoffSignature && state.tradeoffData) {
+    return;
+  }
+  state.tradeoffSignature = signature;
+  setTradeoffStatus("等待参数…");
+  state.tradeoffTimer = setTimeout(() => runTradeoff(signature), delay);
+}
+
+async function runTradeoff(signature) {
+  state.tradeoffTimer = null;
+  if (signature !== state.tradeoffSignature || !state.targetBlob || !state.token) {
+    return;
+  }
+  const controller = new AbortController();
+  state.tradeoffController = controller;
+  const form = new FormData();
+  form.append("target", state.targetBlob, "target.png");
+  if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
+  form.append("config", JSON.stringify(readConfig()));
+  setTradeoffStatus("计算中…", "busy");
+  try {
+    const data = await fetchJson("/api/preview/tradeoff", {
+      method: "POST",
+      headers: {"X-FoundHidden-Token": state.token},
+      body: form,
+      signal: controller.signal,
+    });
+    if (state.tradeoffController !== controller || signature !== state.tradeoffSignature) {
+      return;
+    }
+    state.tradeoffData = data;
+    renderTradeoff(data);
+  } catch (error) {
+    if (controller.signal.aborted || state.tradeoffController !== controller) return;
+    setTradeoffStatus("曲线不可用", "error");
+  } finally {
+    if (state.tradeoffController === controller) state.tradeoffController = null;
+  }
+}
+
+function tradeoffNumber(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return number >= 100 ? number.toFixed(0) : number.toFixed(2);
+}
+
+function tradeoffLambda(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return number.toFixed(2).replace(/\.?0+$/, "");
+}
+
+function setLambdaFromCurve(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return;
+  const range = $("lambdaRange");
+  const low = Number(range.min);
+  const high = Number(range.max);
+  $("lambdaAuto").checked = false;
+  range.value = String(Math.min(high, Math.max(low, number)));
+  state.settingsTouched = true;
+  markCustom();
+  refreshSettings();
+}
+
+function onTradeoffChartClick(event) {
+  const group = event.target.closest("g[data-lambda]");
+  if (!group) return;
+  setLambdaFromCurve(group.dataset.lambda);
+}
+
+function onTradeoffChartKeydown(event) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const group = event.target.closest("g[data-lambda]");
+  if (!group) return;
+  event.preventDefault();
+  setLambdaFromCurve(group.dataset.lambda);
+}
+
+function renderTradeoff(data) {
+  const chart = $("tradeoffChart");
+  const namespace = "http://www.w3.org/2000/svg";
+  chart.replaceChildren();
+  const valid = data.points.filter(
+    (point) => !point.failed
+      && Number.isFinite(Number(point.movement))
+      && Number.isFinite(Number(point.rmse))
+  );
+  if (!valid.length) {
+    setTradeoffStatus("没有可用点", "error");
+    $("tradeoffChips").replaceChildren();
+    return;
+  }
+
+  const movements = valid.map((point) => Number(point.movement));
+  const errors = valid.map((point) => Number(point.rmse));
+  let minX = Math.min(...movements);
+  let maxX = Math.max(...movements);
+  let minY = Math.min(...errors);
+  let maxY = Math.max(...errors);
+  const padX = Math.max((maxX - minX) * 0.08, 0.01);
+  const padY = Math.max((maxY - minY) * 0.08, 1);
+  minX -= padX;
+  maxX += padX;
+  minY -= padY;
+  maxY += padY;
+
+  const left = 38;
+  const right = 306;
+  const top = 14;
+  const bottom = 134;
+  const sx = (value) => left + ((value - minX) / (maxX - minX)) * (right - left);
+  const sy = (value) => bottom - ((value - minY) / (maxY - minY)) * (bottom - top);
+
+  const add = (tag, attributes, text) => {
+    const node = document.createElementNS(namespace, tag);
+    for (const [key, value] of Object.entries(attributes)) {
+      node.setAttribute(key, String(value));
+    }
+    if (text !== undefined) node.textContent = text;
+    chart.append(node);
+    return node;
+  };
+
+  add("line", {x1: left, y1: bottom, x2: right, y2: bottom, class: "tradeoff-axis"});
+  add("line", {x1: left, y1: top, x2: left, y2: bottom, class: "tradeoff-axis"});
+  add("text", {x: right, y: 150, "text-anchor": "end", class: "tradeoff-label"}, "平均位移 →");
+  add("text", {x: 4, y: top + 4, class: "tradeoff-label"}, "RMSE");
+
+  const sorted = [...valid].sort(
+    (a, b) => Number(a.movement) - Number(b.movement)
+  );
+  add("polyline", {
+    points: sorted.map((point) => `${sx(Number(point.movement))},${sy(Number(point.rmse))}`).join(" "),
+    class: "tradeoff-line",
+  });
+
+  for (const point of valid) {
+    const isCurrent = Math.abs(Number(point.lambda) - Number(data.current_lambda)) < 1e-6;
+    const group = document.createElementNS(namespace, "g");
+    group.setAttribute("class", "tradeoff-point-group");
+    group.setAttribute("tabindex", "0");
+    group.setAttribute("role", "button");
+    group.dataset.lambda = String(point.lambda);
+    const label = `λ ${tradeoffLambda(point.lambda)}，RMSE ${tradeoffNumber(point.rmse)}，位移 ${tradeoffNumber(point.movement)}`;
+    group.setAttribute("aria-label", label);
+    const size = isCurrent ? 8 : 6;
+    const rect = document.createElementNS(namespace, "rect");
+    rect.setAttribute("x", String(sx(Number(point.movement)) - size / 2));
+    rect.setAttribute("y", String(sy(Number(point.rmse)) - size / 2));
+    rect.setAttribute("width", String(size));
+    rect.setAttribute("height", String(size));
+    rect.setAttribute("class", `tradeoff-point${isCurrent ? " current" : ""}`);
+    const title = document.createElementNS(namespace, "title");
+    title.textContent = label;
+    group.append(rect, title);
+    chart.append(group);
+  }
+
+  const chips = $("tradeoffChips");
+  chips.replaceChildren(...data.points.map((point) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tradeoff-chip";
+    button.dataset.lambda = String(point.lambda);
+    const isCurrent = Math.abs(Number(point.lambda) - Number(data.current_lambda)) < 1e-6;
+    if (isCurrent) button.classList.add("active");
+    if (point.failed) {
+      button.classList.add("failed");
+      button.disabled = true;
+      button.textContent = `λ ${tradeoffLambda(point.lambda)} ×`;
+    } else {
+      button.textContent = `λ ${tradeoffLambda(point.lambda)} · RMSE ${tradeoffNumber(point.rmse)}`;
+      button.addEventListener("click", () => setLambdaFromCurve(point.lambda));
+    }
+    return button;
+  }));
+
+  const timing = Number(data.elapsed_ms).toFixed(0);
+  setTradeoffStatus(data.cached ? "缓存" : `${data.points.length} 点 · ${timing} ms`);
+}
+
+function particleContext() {
+  const canvas = $("particleCanvas");
+  const context = canvas.getContext("2d");
+  if (context) context.imageSmoothingEnabled = false;
+  return context;
+}
+
+function setParticleState(text) {
+  $("particleState").textContent = text;
+}
+
+function setParticleButtons() {
+  const play = $("particlePlay");
+  const reset = $("particleReset");
+  const hasData = Boolean(state.particleData);
+  play.disabled = !hasData || state.particleReduced;
+  reset.disabled = !hasData;
+  if (!hasData) play.textContent = "播放";
+  else if (state.particleReduced) play.textContent = "静态";
+  else if (state.particlePlaying) play.textContent = "暂停";
+  else if (state.particleFinished) play.textContent = "重播";
+  else play.textContent = "播放";
+}
+
+function clearParticle() {
+  stopParticle();
+  state.particleData = null;
+  state.particlePositions = null;
+  state.particleVelocities = null;
+  state.particleGoals = null;
+  state.particleColorStyles = null;
+  state.particleFinished = false;
+  const context = particleContext();
+  if (context) {
+    context.fillStyle = "#020304";
+    context.fillRect(0, 0, 256, 256);
+  }
+  setParticleState("等待预览");
+  setParticleButtons();
+}
+
+function setParticleData(data) {
+  if (
+    !data
+    || !Array.isArray(data.source_positions)
+    || !Array.isArray(data.goal_positions)
+    || !Array.isArray(data.colors)
+    || data.source_positions.length !== data.colors.length
+    || data.goal_positions.length !== data.colors.length
+  ) {
+    clearParticle();
+    return;
+  }
+  const count = data.colors.length;
+  state.particleData = data;
+  state.particlePositions = new Float32Array(count * 2);
+  state.particleVelocities = new Float32Array(count * 2);
+  state.particleGoals = new Float32Array(count * 2);
+  state.particleColorStyles = data.colors.map(
+    ([red, green, blue]) => `rgb(${red}, ${green}, ${blue})`
+  );
+  for (let index = 0; index < count; index += 1) {
+    state.particlePositions[index * 2] = Number(data.source_positions[index][0]);
+    state.particlePositions[index * 2 + 1] = Number(data.source_positions[index][1]);
+    state.particleGoals[index * 2] = Number(data.goal_positions[index][0]);
+    state.particleGoals[index * 2 + 1] = Number(data.goal_positions[index][1]);
+  }
+  state.particleReduced = particleMotion.matches;
+  resetParticle({autoplay: !state.particleReduced});
+}
+
+function resetParticle({autoplay = true} = {}) {
+  stopParticle();
+  if (!state.particleData) {
+    setParticleButtons();
+    return;
+  }
+  state.particlePositions.set(state.particleData.source_positions.flat());
+  state.particleVelocities.fill(0);
+  state.particleFinished = false;
+  state.particleElapsed = 0;
+  drawParticle();
+  setParticleState(state.particleReduced ? "减少动效：显示起点" : "已重置");
+  setParticleButtons();
+  if (autoplay && !state.particleReduced) startParticle();
+}
+
+function startParticle() {
+  if (!state.particleData || state.particleReduced) {
+    setParticleButtons();
+    return;
+  }
+  if (state.particleFinished) resetParticle({autoplay: false});
+  if (state.particlePlaying) return;
+  state.particlePlaying = true;
+  state.particleFinished = false;
+  state.particleLast = 0;
+  state.particleElapsed = 0;
+  state.particleRaf = requestAnimationFrame(particleFrame);
+  setParticleState("播放中");
+  setParticleButtons();
+}
+
+function stopParticle() {
+  if (state.particleRaf) cancelAnimationFrame(state.particleRaf);
+  state.particleRaf = 0;
+  state.particlePlaying = false;
+  setParticleButtons();
+}
+
+function toggleParticle() {
+  if (state.particlePlaying) {
+    stopParticle();
+    setParticleState("已暂停");
+  } else {
+    startParticle();
+  }
+}
+
+function particleEnergy() {
+  if (!state.particlePositions || !state.particleGoals) return 0;
+  let total = 0;
+  for (let index = 0; index < state.particlePositions.length; index += 2) {
+    const dx = state.particleGoals[index] - state.particlePositions[index];
+    const dy = state.particleGoals[index + 1] - state.particlePositions[index + 1];
+    total += dx * dx + dy * dy;
+  }
+  return total / Math.max(1, state.particlePositions.length / 2);
+}
+
+function stepParticle(dt) {
+  if (!state.particlePositions || !state.particleGoals) return;
+  const count = state.particlePositions.length / 2;
+  const positions = state.particlePositions;
+  const velocities = state.particleVelocities;
+  const goals = state.particleGoals;
+  const k = 40;
+  const damping = 10;
+  const radius = 0.05;
+  const radius2 = radius * radius;
+  const repel = 0.4;
+  const substeps = 2;
+  const h = dt / substeps;
+
+  for (let step = 0; step < substeps; step += 1) {
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * 2;
+      const ax = (goals[offset] - positions[offset]) * k
+        - velocities[offset] * damping;
+      const ay = (goals[offset + 1] - positions[offset + 1]) * k
+        - velocities[offset + 1] * damping;
+      velocities[offset] += ax * h;
+      velocities[offset + 1] += ay * h;
+      positions[offset] += velocities[offset] * h;
+      positions[offset + 1] += velocities[offset + 1] * h;
+    }
+
+    for (let left = 0; left < count; left += 1) {
+      const lo = left * 2;
+      for (let right = left + 1; right < count; right += 1) {
+        const ro = right * 2;
+        const dx = positions[ro] - positions[lo];
+        const dy = positions[ro + 1] - positions[lo + 1];
+        const distance2 = dx * dx + dy * dy;
+        if (distance2 >= radius2 || distance2 < 1e-10) continue;
+        const distance = Math.sqrt(distance2);
+        const strength = ((radius - distance) / radius) * repel * h;
+        const fx = (dx / distance) * strength;
+        const fy = (dy / distance) * strength;
+        velocities[lo] -= fx;
+        velocities[lo + 1] -= fy;
+        velocities[ro] += fx;
+        velocities[ro + 1] += fy;
+      }
+    }
+
+    for (let index = 0; index < positions.length; index += 1) {
+      positions[index] = Math.max(0, Math.min(1, positions[index]));
+    }
+  }
+}
+
+function drawParticle() {
+  const context = particleContext();
+  if (!context) return;
+  context.fillStyle = "#020304";
+  context.fillRect(0, 0, 256, 256);
+  if (!state.particlePositions || !state.particleGoals) return;
+  const pad = 8;
+  const area = 240;
+  const count = state.particlePositions.length / 2;
+  context.fillStyle = "rgba(109, 120, 111, 0.18)";
+  for (let index = 0; index < count; index += 1) {
+    const x = pad + state.particleGoals[index * 2] * area;
+    const y = pad + state.particleGoals[index * 2 + 1] * area;
+    context.fillRect(Math.round(x), Math.round(y), 1, 1);
+  }
+  for (let index = 0; index < count; index += 1) {
+    const x = pad + state.particlePositions[index * 2] * area;
+    const y = pad + state.particlePositions[index * 2 + 1] * area;
+    context.fillStyle = state.particleColorStyles[index];
+    context.fillRect(Math.round(x) - 2, Math.round(y) - 2, 5, 5);
+  }
+}
+
+function particleFrame(now) {
+  if (!state.particlePlaying) return;
+  if (!state.particleLast) state.particleLast = now;
+  const elapsed = (now - state.particleLast) / 1000;
+  if (elapsed < 1 / 30) {
+    state.particleRaf = requestAnimationFrame(particleFrame);
+    return;
+  }
+  const dt = Math.min(0.05, elapsed);
+  state.particleLast = now;
+  state.particleElapsed += dt;
+  stepParticle(dt);
+  drawParticle();
+  if (state.particleElapsed > 5.5 || particleEnergy() < 4e-6) {
+    state.particlePlaying = false;
+    state.particleFinished = true;
+    state.particleRaf = 0;
+    setParticleState("已静止");
+    setParticleButtons();
+    return;
+  }
+  state.particleRaf = requestAnimationFrame(particleFrame);
+}
+
+function onParticleMotionChange(event) {
+  state.particleReduced = event.matches;
+  gravity.reduced = event.matches;
+  if (state.particleReduced) {
+    stopParticle();
+    drawParticle();
+    setParticleState("减少动效：显示起点");
+    gravityStop();
+    drawGravity();
+  } else {
+    setParticleState("可以播放");
+    if (!gravity.finished) gravityRun();
+  }
+  setParticleButtons();
+}
+
+function onParticleVisibility() {
+  if (document.hidden) {
+    state.particleWasPlaying = state.particlePlaying;
+    if (state.particlePlaying) {
+      stopParticle();
+      setParticleState("已暂停（标签页隐藏）");
+    }
+    if (gravity.running) {
+      gravity.wasRunning = true;
+      gravityStop();
+    }
+  } else {
+    if (state.particleWasPlaying) {
+      state.particleWasPlaying = false;
+      startParticle();
+    }
+    if (gravity.wasRunning) {
+      gravity.wasRunning = false;
+      gravityRun();
+    }
+  }
+}
+
+const GRAVITY_COLORS = [
+  "#ff5a36", "#ff9a4c", "#ffd27a", "#74e4ff", "#86e0a1", "#f2eee3",
+];
+const GRAVITY_STAGE_PROGRESS = {
+  queued: 0,
+  loading: 0.05,
+  lambda: 0.1,
+  assignment: 0.16,
+  assigned: 0.3,
+  static: 0.4,
+  simulate: 0.5,
+  rendering: 0.72,
+  encoding: 0.94,
+  done: 1,
+};
+
+function ensureGravity() {
+  if (gravity.ctx) return true;
+  const canvas = $("gravityCanvas");
+  if (!canvas) return false;
+  const context = canvas.getContext("2d");
+  if (!context) return false;
+  context.imageSmoothingEnabled = false;
+  gravity.canvas = canvas;
+  gravity.ctx = context;
+  return true;
+}
+
+function gravityParticles() {
+  const count = 96;
+  const colors = state.previewData && Array.isArray(state.previewData.colors)
+    ? state.previewData.colors
+    : null;
+  gravity.particles = Array.from({length: count}, (_, index) => {
+    const color = colors
+      ? colors[Math.floor((index * colors.length) / count)]
+      : null;
+    return {
+      angle: Math.random() * Math.PI * 2,
+      speed: 0.35 + Math.random() * 1.1,
+      radius: 0.55 + Math.random() * 0.45,
+      color: color
+        ? `rgb(${color[0]}, ${color[1]}, ${color[2]})`
+        : GRAVITY_COLORS[index % GRAVITY_COLORS.length],
+    };
+  });
+}
+
+function gravityRun() {
+  if (gravity.running || gravity.finished || gravity.reduced) {
+    drawGravity();
+    return;
+  }
+  gravity.running = true;
+  gravity.last = 0;
+  gravity.raf = requestAnimationFrame(gravityFrame);
+}
+
+function gravityStop() {
+  if (gravity.raf) cancelAnimationFrame(gravity.raf);
+  gravity.raf = 0;
+  gravity.running = false;
+}
+
+function gravityStart() {
+  if (!ensureGravity()) return;
+  gravityStop();
+  gravity.finished = false;
+  gravity.status = "running";
+  gravity.stage = "queued";
+  gravity.progress = 0;
+  gravity.image = null;
+  gravity.reduced = particleMotion.matches;
+  gravityParticles();
+  gravityRun();
+}
+
+function gravitySet(progress = {}, stage = "queued", status = "running") {
+  if (!ensureGravity()) return;
+  gravity.stage = stage;
+  gravity.status = status;
+  if (progress.mode === "determinate") {
+    gravity.progress = Math.max(0, Math.min(1, Number(progress.value) || 0));
+  } else {
+    gravity.progress = Math.max(
+      gravity.progress,
+      GRAVITY_STAGE_PROGRESS[stage] || gravity.progress
+    );
+  }
+  if (gravity.reduced || !gravity.running) drawGravity();
+}
+
+function gravityFinish(status, imageUrl = null) {
+  if (!ensureGravity()) return;
+  gravityStop();
+  gravity.finished = true;
+  gravity.status = status;
+  if (status === "done") gravity.progress = 1;
+  if (status === "done" && imageUrl) {
+    const image = new Image();
+    image.onload = () => {
+      gravity.image = image;
+      drawGravity();
+    };
+    image.src = imageUrl;
+  }
+  drawGravity();
+}
+
+function gravityFrame(now) {
+  if (!gravity.running) return;
+  if (!gravity.last) gravity.last = now;
+  const elapsed = (now - gravity.last) / 1000;
+  if (elapsed < 1 / 24) {
+    gravity.raf = requestAnimationFrame(gravityFrame);
+    return;
+  }
+  const dt = Math.min(0.08, elapsed);
+  gravity.last = now;
+  const target = 0.82 - 0.68 * gravity.progress;
+  for (const particle of gravity.particles) {
+    particle.angle += particle.speed * dt * (0.8 + gravity.progress * 1.6);
+    particle.radius += (target - particle.radius) * Math.min(1, dt * 2.2);
+    if (particle.radius < 0.1 && gravity.progress < 0.97) {
+      particle.radius = 0.9 + Math.random() * 0.12;
+      particle.angle = Math.random() * Math.PI * 2;
+    }
+  }
+  drawGravity();
+  gravity.raf = requestAnimationFrame(gravityFrame);
+}
+
+function drawGravity() {
+  if (!ensureGravity()) return;
+  const context = gravity.ctx;
+  const width = 320;
+  const height = 120;
+  const cx = 160;
+  const cy = 60;
+  const maxR = 46;
+  context.fillStyle = "#05070a";
+  context.fillRect(0, 0, width, height);
+
+  const ring = gravity.status === "error"
+    ? "#ff7b6b"
+    : gravity.status === "cancelled" || gravity.status === "interrupted"
+      ? "#6d786f"
+      : "#ff9a4c";
+  for (let index = 0; index < 120; index += 1) {
+    const angle = (index / 120) * Math.PI * 2;
+    const x = Math.round(cx + Math.cos(angle) * 34);
+    const y = Math.round(cy + Math.sin(angle) * 11);
+    context.fillStyle = index % 7 === 0 ? "#ffd27a" : ring;
+    context.fillRect(x, y, 1, 1);
+  }
+
+  const holeRadius = 12;
+  for (let y = -holeRadius; y <= holeRadius; y += 1) {
+    const span = Math.sqrt(Math.max(0, holeRadius * holeRadius - y * y));
+    context.fillStyle = "#010306";
+    context.fillRect(Math.round(cx - span), Math.round(cy + y),
+      Math.round(span * 2) + 1, 1);
+  }
+  for (let index = 0; index < 80; index += 1) {
+    const angle = (index / 80) * Math.PI * 2;
+    context.fillStyle = index % 5 === 0 ? "#fff0c4" : "#ffb15c";
+    context.fillRect(Math.round(cx + Math.cos(angle) * 14),
+      Math.round(cy + Math.sin(angle) * 14), 1, 1);
+  }
+
+  if (gravity.finished && gravity.image && gravity.status === "done") {
+    context.drawImage(gravity.image, cx - 40, cy - 40, 80, 80);
+    return;
+  }
+
+  for (const particle of gravity.particles) {
+    const x = cx + Math.cos(particle.angle) * particle.radius * maxR;
+    const y = cy + Math.sin(particle.angle) * particle.radius * maxR * 0.52;
+    context.fillStyle = particle.color;
+    context.fillRect(Math.round(x), Math.round(y), 2, 2);
+  }
+}
+
 function updateStartState() {
   const busy = state.jobId !== null;
-  $("startBtn").disabled = busy || !state.token || !state.targetBlob;
+  const error = validateConfig(readConfig());
+  $("startBtn").disabled = busy || !state.token || !state.targetBlob || Boolean(error);
+  $("runHint").classList.toggle("warn", Boolean(error) || !state.token);
   if (busy) {
     $("runHint").textContent = "任务运行中，完成或取消后才能开始下一个。";
   } else if (!state.token) {
     $("runHint").textContent = "本地服务未连接。";
   } else if (!state.targetBlob) {
     $("runHint").textContent = "请先选择目标图。";
+  } else if (error) {
+    $("runHint").textContent = `参数错误：${error}`;
   } else {
     $("runHint").textContent = "就绪，可以开始。";
   }
@@ -434,8 +1765,10 @@ function updateStartState() {
 async function startJob() {
   if (!state.targetBlob || !state.token || state.jobId !== null) return;
   const config = readConfig();
-  if (!Number.isFinite(config.frames) || config.frames < 1 || config.frames > 600) {
-    notify("帧数需要在 1 到 600 之间。");
+  const configError = validateConfig(config);
+  if (configError) {
+    notify(`参数错误：${configError}`);
+    updateStartState();
     return;
   }
   const form = new FormData();
@@ -448,7 +1781,7 @@ async function startJob() {
   try {
     const data = await fetchJson("/api/jobs", {
       method: "POST",
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
       body: form,
     });
     state.jobId = data.id;
@@ -464,6 +1797,8 @@ async function startJob() {
     $("stageLabel").textContent = "任务已提交";
     $("progressDetail").textContent = "";
     resetStages();
+    renderProgressSegments({mode: "indeterminate", value: 0}, "queued");
+    gravityStart();
     pollJob(data.id);
   } catch (error) {
     $("runHint").textContent = `无法开始：${error.message}`;
@@ -493,7 +1828,7 @@ function renderJob(data) {
   $("progressPanel").hidden = false;
   $("stageLabel").textContent = data.stage_label || data.status;
   $("elapsedLabel").textContent = formatDuration(data.elapsed_s);
-  $("statusLine").textContent = `${data.stage_label || data.status}，已用 ${formatDuration(data.elapsed_s)}`;
+  $("statusLine").textContent = data.stage_label || data.status;
 
   const progress = data.progress || {};
   if (progress.mode === "determinate") {
@@ -501,6 +1836,8 @@ function renderJob(data) {
   } else {
     $("progressBar").removeAttribute("value");
   }
+  renderProgressSegments(progress, data.status);
+  gravitySet(progress, data.stage, data.status);
 
   const detail = [];
   if (data.stage === "rendering") {
@@ -520,6 +1857,35 @@ function renderJob(data) {
     $("errorLog").hidden = false;
     $("errorLog").textContent = data.error;
   }
+}
+
+function ensureProgressSegments() {
+  const track = $("progressTrack");
+  if (!track || track.children.length) return;
+  track.replaceChildren(...Array.from({length: 32}, () => {
+    const block = document.createElement("span");
+    block.className = "progress-block";
+    return block;
+  }));
+}
+
+function renderProgressSegments(progress = {}, status = "running") {
+  ensureProgressSegments();
+  const track = $("progressTrack");
+  const determinate = progress.mode === "determinate";
+  const value = determinate ? Math.max(0, Math.min(1, Number(progress.value) || 0)) : 0;
+  const active = determinate ? Math.round(value * 32) : 8;
+  track.classList.toggle("indeterminate", !determinate);
+  track.classList.toggle("error", status === "error");
+  track.classList.toggle("cancelled", status === "cancelled" || status === "interrupted");
+  [...track.children].forEach((block, index) => {
+    block.classList.toggle("on", index < active);
+    block.classList.toggle("current", determinate && active > 0 && active < 32 && index === active - 1);
+  });
+  track.setAttribute("aria-valuenow", String(active));
+  track.setAttribute("aria-valuetext", determinate
+    ? `${status}，${Math.round(value * 100)}%`
+    : `${status}，进行中`);
 }
 
 function renderStages(stage) {
@@ -553,6 +1919,11 @@ function finishJob(data) {
   $("startBtn").disabled = false;
   clearTimeout(state.pollTimer);
   updateStartState();
+  const finalProgress = data.status === "done"
+    ? {mode: "determinate", value: 1}
+    : (state.job && state.job.progress) || {mode: "determinate", value: 0};
+  renderProgressSegments(finalProgress, data.status);
+  gravityFinish(data.status, data.status === "done" ? data.result && data.result.final : null);
   if (data.status === "done") {
     $("progressBar").value = 1;
     $("progressDetail").textContent = "完成。";
@@ -579,7 +1950,7 @@ async function cancelJob() {
   try {
     await fetchJson(`/api/jobs/${state.jobId}/cancel`, {
       method: "POST",
-      headers: {"X-Jesen-Token": state.token},
+      headers: {"X-FoundHidden-Token": state.token},
     });
     $("runHint").textContent = "正在取消…";
   } catch (error) {
@@ -588,6 +1959,50 @@ async function cancelJob() {
 }
 
 // ------------------------------------------------------------------ result
+
+function updateCompareSplit(rawValue) {
+  const value = Math.max(0, Math.min(100, Number(rawValue) || 0));
+  state.compareSplit = value;
+  $("compareAfter").style.clipPath = `inset(0 0 0 ${value}%)`;
+  $("compareDivider").style.left = `${value}%`;
+  $("compareRange").value = String(value);
+  const label = state.compareMode === "source" ? "源图" : "目标";
+  $("compareRange").setAttribute(
+    "aria-valuetext",
+    `${value}% ${label}，${100 - value}% 最终`
+  );
+}
+
+function setCompareMode(mode) {
+  if (mode === "target" && !state.compareTargetUrl) mode = "source";
+  if (mode === "source" && !state.compareSourceUrl) mode = "target";
+  if (mode === "target" && !state.compareTargetUrl) return;
+  if (mode === "source" && !state.compareSourceUrl) return;
+  state.compareMode = mode;
+  const source = mode === "source";
+  $("compareBefore").src = source ? state.compareSourceUrl : state.compareTargetUrl;
+  $("compareBefore").alt = source ? "源图" : "目标图";
+  $("compareBeforeLabel").textContent = source ? "源图" : "目标";
+  document.querySelectorAll(".compare-mode").forEach((button) => {
+    const active = button.dataset.compare === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  updateCompareSplit(state.compareSplit);
+}
+
+function initCompare(result, config) {
+  state.compareTargetUrl = result.target || "";
+  state.compareSourceUrl = result.source
+    || (config.bits ? `/api/source-preview?bits=${config.bits}` : "");
+  state.compareSplit = 50;
+  $("compareAfterImg").src = result.final || "";
+  $("compareAfterImg").alt = "最终图";
+  $("compareTargetBtn").disabled = !state.compareTargetUrl;
+  $("compareSourceBtn").disabled = !state.compareSourceUrl;
+  $("compareBlock").hidden = false;
+  setCompareMode(state.compareTargetUrl ? "target" : "source");
+}
 
 function showResult(data) {
   const result = data.result || {};
@@ -607,6 +2022,7 @@ function showResult(data) {
   $("videoNote").hidden = config.pix_fmt !== "yuv444p";
   $("finalImg").src = result.final || "";
   $("comparisonImg").src = result.comparison || "";
+  initCompare(result, config);
 
   const metrics = data.metrics || {};
   const cards = [
@@ -643,7 +2059,10 @@ function showResult(data) {
     return link;
   }));
 
-  $("resultPanel").scrollIntoView({behavior: "smooth", block: "start"});
+  $("resultPanel").scrollIntoView({
+    behavior: particleMotion.matches ? "auto" : "smooth",
+    block: "start",
+  });
 }
 
 // ----------------------------------------------------------------- history
@@ -652,21 +2071,33 @@ async function loadHistory() {
   try {
     const data = await fetchJson("/api/runs");
     const runs = data.runs || [];
+    $("historyEmpty").textContent = "还没有完成的任务。";
     $("historyEmpty").hidden = runs.length > 0;
-    $("historyGrid").replaceChildren(...runs.map((run) => {
+    $("historyGrid").replaceChildren(...runs.map((run, index) => {
       const card = document.createElement("button");
       card.type = "button";
       card.className = "history-card";
+      card.dataset.index = String(index + 1).padStart(2, "0");
       const image = document.createElement("img");
       image.src = run.final || "";
-      image.alt = "最近一次转换的最终图";
+      image.alt = `第 ${index + 1} 次转换的最终图`;
       image.loading = "lazy";
       const title = document.createElement("span");
       const config = run.config || {};
-      title.textContent = `${config.bits || "?"}-bit · ${config.size || "?"}² · ${config.solver || ""}`;
+      const solver = config.solver === "approx" ? "Sinkhorn" : "LAP";
+      const lambda = config.lam === "auto"
+        ? "λ auto"
+        : config.lam != null ? `λ ${Number(config.lam).toFixed(2)}` : "";
+      title.textContent = [
+        `${config.bits || "?"}-bit`,
+        `${config.size || "?"}²`,
+        solver,
+        lambda,
+      ].filter(Boolean).join(" · ");
       const time = document.createElement("small");
       time.textContent = timeAgo(run.created_at);
       card.append(image, title, time);
+      card.setAttribute("aria-label", `${title.textContent}，${time.textContent}`);
       card.addEventListener("click", () => openRun(run.id));
       return card;
     }));
@@ -712,6 +2143,7 @@ function timeAgo(timestamp) {
 }
 
 function notify(message) {
+  document.querySelectorAll(".toast").forEach((toast) => toast.remove());
   const toast = document.createElement("div");
   toast.className = "toast";
   toast.textContent = message;

@@ -6,7 +6,7 @@ try:
 except ModuleNotFoundError as exc:  # pragma: no cover - depends on install extras
     if exc.name == "flask":
         raise SystemExit(
-            "Flask is not installed. Run: pip install 'allrgb-jesen[web]'"
+            "Flask is not installed. Run: pip install 'allrgb-foundhidden[web]'"
         ) from exc
     raise
 

@@ -1,4 +1,4 @@
-"""Run the Jesen algorithm CLI with ``python -m allrgb``."""
+"""Run the FoundHidden algorithm CLI with ``python -m allrgb``."""
 from __future__ import annotations
 
 from .cli import entry

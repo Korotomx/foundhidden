@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "allrgb-jesen"
-version = "2.0.0"
-description = "Jesen algorithm: turn every color in a reduced RGB cube into an arbitrary target image, with exact or approximate assignment and a Voronoi animation."
+name = "allrgb-foundhidden"
+version = "3.0.0"
+description = "FoundHidden algorithm: turn every color in a reduced RGB cube into an arbitrary target image, with exact or approximate assignment and a Voronoi animation."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -19,14 +19,29 @@ dependencies = [
 [project.optional-dependencies]
 gpu = ["cupy-cuda12x"]
 web = ["flask>=3.1"]
+dev = ["ruff>=0.8", "build>=1.2"]
+e2e = ["playwright>=1.50"]
 
 [project.scripts]
-jesen = "allrgb.cli:entry"
-obama = "allrgb.cli:entry"  # alias for the source video's title
-jesen-web = "allrgb.web.server:entry"
+foundhidden = "allrgb.cli:entry"
+foundhidden-web = "allrgb.web.server:entry"
+jesen = "allrgb.cli:entry"  # compatibility alias
+obama = "allrgb.cli:entry"  # compatibility alias for the source video's title
+jesen-web = "allrgb.web.server:entry"  # compatibility alias
 
 [tool.setuptools.packages.find]
 include = ["allrgb*"]
 
 [tool.setuptools.package-data]
-"allrgb.web" = ["static/*"]
+"allrgb.web" = [
+    "static/*",
+    "static/fonts/*",
+    "static/fonts/LICENSES/*/*",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

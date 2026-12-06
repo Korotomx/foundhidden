@@ -1,1 +1,3 @@
-"""All-colors assignment pipeline (12-bit static milestone)."""
+"""FoundHidden all-colors assignment pipeline."""
+
+__version__ = "3.0.0"

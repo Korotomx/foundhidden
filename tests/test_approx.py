@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -58,6 +59,21 @@ class ApproxSeamTest(unittest.TestCase):
         self.assertIn(info["backend"], ("gpu", "cpu"))
         self.assertEqual(info["unmatched"], 0)
         self.assertGreaterEqual(info["repaired"], 0)
+
+    def test_greedy_repair_fallback_keeps_perfect_matching(self) -> None:
+        size = 8
+        colors = np.zeros((size * size, 3), dtype=np.uint8)
+        target = make_target(size)
+        with mock.patch("allrgb.approx.MAX_EXACT_REPAIR", 0):
+            approx, info = solve_approx(
+                colors, target, lam=0.0, k=1, use_gpu=False
+            )
+        self.assertEqual(info["repair_method"], "greedy")
+        self.assertEqual(info["unmatched"], 0)
+        self.assertEqual(
+            sorted(approx.target_to_color.tolist()),
+            list(range(size * size)),
+        )
 
     def test_small_grid_clamps_k(self) -> None:
         for size in (2, 4, 5):

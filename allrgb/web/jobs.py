@@ -1,4 +1,4 @@
-"""Job management for the local Jesen web UI.
+"""Job management for the local FoundHidden web UI.
 
 A job owns one directory under the data dir, runs the existing CLI in a
 subprocess, and turns the optional progress file plus the rendered frame count
@@ -45,11 +45,82 @@ ARTIFACTS = {
     "final.png": ("out", "final_target.png"),
     "comparison.png": ("out", "comparison.png"),
     "metrics.json": ("out", "metrics.json"),
+    "target.png": (".", "target.png"),
+    "source.png": (".", "source.png"),
     "log.txt": (".", "log.txt"),
 }
 
 MAX_IMAGE_PIXELS = 4096 * 4096
 MAX_LOG_TAIL = 8000
+MIGRATION_MARKER = "migration.json"
+
+
+def legacy_data_dir() -> Path:
+    """The old Jesen data directory, still honored when it is the only one."""
+    configured = os.environ.get("JESEN_WEB_DATA")
+    return Path(configured or (Path.home() / ".jesen-web")).expanduser()
+
+
+def migrate_legacy_runs(
+    data_dir: Path | str,
+    legacy_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """Copy old Jesen runs into the new data directory without deleting them.
+
+    The operation is safe to run repeatedly: an existing run directory is never
+    overwritten, and a marker records a completed migration. The old tree stays
+    in place as a backup.
+    """
+    target_root = Path(data_dir).expanduser()
+    old_root = (
+        Path(legacy_dir).expanduser() if legacy_dir is not None else legacy_data_dir()
+    )
+    report: dict[str, Any] = {
+        "legacy": str(old_root),
+        "legacy_found": old_root.is_dir(),
+        "copied_runs": 0,
+        "skipped_runs": 0,
+        "errors": [],
+    }
+    try:
+        same_directory = target_root.resolve() == old_root.resolve()
+    except OSError:
+        same_directory = target_root == old_root
+    if not old_root.is_dir() or same_directory:
+        return report
+    marker = target_root / MIGRATION_MARKER
+    if marker.is_file():
+        report["skipped"] = True
+        return report
+
+    target_root.mkdir(parents=True, exist_ok=True)
+    old_runs = old_root / "runs"
+    if old_runs.is_dir():
+        for source in sorted(path for path in old_runs.iterdir() if path.is_dir()):
+            target = target_root / "runs" / source.name
+            if target.exists():
+                report["skipped_runs"] += 1
+                continue
+            temporary = target.with_name(target.name + ".migrating")
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.rmtree(temporary, ignore_errors=True)
+                shutil.copytree(source, temporary)
+                os.replace(temporary, target)
+                report["copied_runs"] += 1
+            except OSError as exc:
+                shutil.rmtree(temporary, ignore_errors=True)
+                report["errors"].append(f"{source.name}: {exc}")
+
+    if not report["errors"]:
+        payload = {**report, "migrated_at": time.time()}
+        temporary = marker.with_suffix(".json.tmp")
+        try:
+            temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            os.replace(temporary, marker)
+        except OSError as exc:
+            report["errors"].append(f"{MIGRATION_MARKER}: {exc}")
+    return report
 
 
 class BusyError(RuntimeError):
@@ -258,8 +329,10 @@ class JobManager:
         data_dir: Path,
         repo_root: Path | None = None,
         command: list[str] | None = None,
+        migrate_legacy: bool = False,
     ) -> None:
         self.data_dir = Path(data_dir)
+        self.migration = migrate_legacy_runs(self.data_dir) if migrate_legacy else None
         self.runs_dir = self.data_dir / "runs"
         self.runs_dir.mkdir(parents=True, exist_ok=True)
         self.repo_root = repo_root or _find_repo_root()
@@ -377,7 +450,7 @@ class JobManager:
             cmd += ["--out", str(job.out), "--keep-frames"]
 
             env = os.environ.copy()
-            env["JESEN_PROGRESS"] = str(job.progress_path)
+            env["FOUNDHIDDEN_PROGRESS"] = str(job.progress_path)
             cwd = self.repo_root or self.data_dir
             if self.repo_root is not None:
                 existing = env.get("PYTHONPATH", "")
@@ -474,7 +547,7 @@ class JobManager:
             "estimate_minutes": round(job.config.estimate_minutes(), 1),
             "error": job.error,
             "metrics": _public_metrics(job.metrics),
-            "result": _result_urls(job.id, job.out) if job.status == "done" else {},
+            "result": _result_urls(job.id, job.directory) if job.status == "done" else {},
         }
 
     def _status_from_disk(self, job_id: str) -> dict[str, Any] | None:
@@ -505,7 +578,7 @@ class JobManager:
             "estimate_minutes": meta.get("estimate_minutes", 0),
             "error": meta.get("error"),
             "metrics": _public_metrics(meta.get("metrics")),
-            "result": _result_urls(job_id, directory / "out") if status == "done" else {},
+            "result": _result_urls(job_id, directory) if status == "done" else {},
         }
 
     def _write_meta(self, job: Job) -> None:
@@ -575,12 +648,12 @@ def _progress(job: Job, frames_done: int, frames_total: int) -> dict[str, Any]:
     return {"mode": "indeterminate", "value": 0.0}
 
 
-def _result_urls(job_id: str, out: Path) -> dict[str, str]:
+def _result_urls(job_id: str, directory: Path) -> dict[str, str]:
     urls = {}
-    for name, (_, filename) in ARTIFACTS.items():
+    for name, (subdir, filename) in ARTIFACTS.items():
         if name == "log.txt":
             continue
-        if (out / filename).exists():
+        if (directory / subdir / filename).is_file():
             urls[name.split(".")[0]] = _url(job_id, name)
     return urls
 
@@ -595,8 +668,8 @@ def _public_metrics(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
     keys = (
         "mse", "rmse", "objective", "solver", "lambda", "frames", "fps",
         "elapsed_s", "peak_rss_mb", "cache_hit", "render", "supersample",
-        "pix_fmt", "color_space", "approx_backend", "objective_gap_percent",
-        "movement", "oklab_error",
+        "pix_fmt", "color_space", "approx_backend", "approx_repair_method",
+        "objective_gap_percent", "movement", "oklab_error",
     )
     return {key: metrics.get(key) for key in keys if key in metrics}
 

@@ -7,6 +7,47 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e '.[web,dev]'
+      - name: Lint
+        run: ruff check allrgb tests scripts
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+  windows-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ffmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[web]"
+      - name: Run Web/API smoke tests
+        run: python -m unittest tests.test_web tests.test_progress tests.test_naming tests.test_branding tests.test_presets tests.test_preview -v
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,9 +55,49 @@ jobs:
           python-version: "3.11"
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Install package
+      - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e '.[web]'
-      - name: Run tests
-        run: python -m unittest discover -s tests -v
+          pip install -e '.[web,e2e]'
+      - name: Install Chromium
+        run: playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: python scripts/e2e_smoke.py
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Assert packaged assets and entry points
+        run: python scripts/check_dist.py dist
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv /tmp/fh-venv
+          /tmp/fh-venv/bin/python -m pip install --upgrade pip
+          /tmp/fh-venv/bin/pip install dist/*.whl 'flask>=3.1'
+          /tmp/fh-venv/bin/foundhidden --help >/dev/null
+          /tmp/fh-venv/bin/foundhidden-web --help >/dev/null
+      - name: Smoke-test the installed web UI
+        run: |
+          set -e
+          TMPD=$(mktemp -d)
+          /tmp/fh-venv/bin/foundhidden-web --port 8799 --data-dir "$TMPD" > /tmp/fh.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:8799/ -o /tmp/fh-index.html; then break; fi
+            sleep 0.5
+          done
+          grep -q FOUNDHIDDEN /tmp/fh-index.html
+          curl -sf http://127.0.0.1:8799/static/style.css -o /dev/null
+          curl -sf http://127.0.0.1:8799/static/space.js -o /dev/null
+          curl -sf http://127.0.0.1:8799/static/fonts/fusion-pixel-12px-proportional-zh_hans.otf.woff2 -o /dev/null
+          curl -sf http://127.0.0.1:8799/static/fonts/OFL.txt -o /dev/null

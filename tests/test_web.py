@@ -100,13 +100,13 @@ class WebApiTest(unittest.TestCase):
         self.addCleanup(self.manager.shutdown)
 
     def post_job(self, config: dict, target: bool = True, source: bool = False,
-                 token: bool = True):
+                 token: bool = True, token_header: str = "X-Jesen-Token"):
         data: dict = {"config": json.dumps(config)}
         if target:
             data["target"] = (io.BytesIO(make_png()), "target.png")
         if source:
             data["source"] = (io.BytesIO(make_png(24)), "source.png")
-        headers = {"X-Jesen-Token": self.token} if token else {}
+        headers = {token_header: self.token} if token else {}
         return self.client.post(
             "/api/jobs", data=data, headers=headers,
             content_type="multipart/form-data",
@@ -125,17 +125,49 @@ class WebApiTest(unittest.TestCase):
     def test_index_and_static(self) -> None:
         index = self.client.get("/")
         self.assertEqual(index.status_code, 200)
-        self.assertIn(b"Jesen", index.data)
+        self.assertIn(b"FOUNDHIDDEN", index.data)
+        self.assertIn(b'id="spaceScene"', index.data)
+        self.assertIn(b'class="params"', index.data)
+        self.assertIn(b'id="configSummary"', index.data)
+        self.assertIn(b'id="presetList"', index.data)
+        self.assertIn(b'id="presetDialog"', index.data)
+        self.assertIn(b'id="importPresetBtn"', index.data)
+        self.assertIn(b'id="exportPresetBtn"', index.data)
+        self.assertIn(b'id="previewImage"', index.data)
+        self.assertIn(b'id="previewStatus"', index.data)
+        self.assertIn(b'id="previewMetrics"', index.data)
+        self.assertIn(b'id="tradeoffChart"', index.data)
+        self.assertIn(b'id="tradeoffChips"', index.data)
+        self.assertIn(b'id="particleCanvas"', index.data)
+        self.assertIn(b'id="particlePlay"', index.data)
+        self.assertIn(b'id="compareStage"', index.data)
+        self.assertIn(b'id="compareRange"', index.data)
+        self.assertIn(b'id="gravityCanvas"', index.data)
+        self.assertIn(b'id="progressTrack"', index.data)
+        self.assertNotIn(b'class="advanced"', index.data)
         index.close()
-        for asset in ("app.js", "style.css"):
+        for asset in ("app.js", "space.js", "style.css"):
             response = self.client.get(f"/static/{asset}")
             self.assertEqual(response.status_code, 200, asset)
             self.assertGreater(len(response.data), 1000)
             response.close()
 
+    def test_pixel_font_assets(self) -> None:
+        for size in (8, 10, 12):
+            name = f"fusion-pixel-{size}px-proportional-zh_hans.otf.woff2"
+            response = self.client.get(f"/static/fonts/{name}")
+            self.assertEqual(response.status_code, 200, name)
+            self.assertGreater(len(response.data), 1000)
+            response.close()
+        license_file = self.client.get("/static/fonts/OFL.txt")
+        self.assertEqual(license_file.status_code, 200)
+        self.assertIn(b"SIL OPEN FONT LICENSE", license_file.data)
+        license_file.close()
+
     def test_info_and_source_preview(self) -> None:
         info = self.client.get("/api/info").get_json()
         self.assertEqual(info["token"], self.token)
+        self.assertEqual(info["version"], "3.0.0")
         preview = self.client.get("/api/source-preview?bits=12")
         self.assertEqual(preview.status_code, 200)
         self.assertEqual(preview.mimetype, "image/png")
@@ -151,7 +183,7 @@ class WebApiTest(unittest.TestCase):
         payload = self.wait_for(job_id, {"done", "error"})
         self.assertEqual(payload["status"], "done", payload.get("error"))
         self.assertEqual(payload["progress"]["value"], 1.0)
-        for key in ("video", "preview", "final", "comparison", "metrics"):
+        for key in ("video", "preview", "final", "comparison", "metrics", "target"):
             self.assertIn(key, payload["result"])
 
         video = self.client.get(payload["result"]["video"])
@@ -187,8 +219,14 @@ class WebApiTest(unittest.TestCase):
         payload = self.wait_for(response.get_json()["id"], {"done", "error"})
         self.assertEqual(payload["status"], "done", payload.get("error"))
         self.assertTrue(payload["has_source"])
+        self.assertIn("source", payload["result"])
 
     def test_rejects_invalid_requests(self) -> None:
+        accepted = self.post_job(
+            tiny_config(bits=13),
+            token_header="X-FoundHidden-Token",
+        )
+        self.assertEqual(accepted.status_code, 400)
         self.assertEqual(self.post_job(tiny_config(bits=13)).status_code, 400)
         self.assertEqual(self.post_job(tiny_config(size=128)).status_code, 400)
         self.assertEqual(self.post_job(tiny_config(frames=0)).status_code, 400)
