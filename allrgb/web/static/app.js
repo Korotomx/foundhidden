@@ -60,7 +60,7 @@ async function init() {
     setAutoSourcePreview();
     updateStartState();
   } catch (error) {
-    $("runHint").textContent = "本地服务未连接，请确认 jesen-web 正在运行。";
+    $("runHint").textContent = "本地服务未连接，请确认 foundhidden-web 正在运行。";
     $("runHint").classList.add("warn");
   }
   loadHistory();

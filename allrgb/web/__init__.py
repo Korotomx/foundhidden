@@ -1,1 +1,1 @@
-"""Local web UI for the Jesen algorithm."""
+"""Local web UI for the FoundHidden algorithm."""

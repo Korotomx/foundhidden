@@ -125,7 +125,7 @@ class WebApiTest(unittest.TestCase):
     def test_index_and_static(self) -> None:
         index = self.client.get("/")
         self.assertEqual(index.status_code, 200)
-        self.assertIn(b"Jesen", index.data)
+        self.assertIn(b"FOUNDHIDDEN", index.data)
         index.close()
         for asset in ("app.js", "style.css"):
             response = self.client.get(f"/static/{asset}")
