@@ -1985,8 +1985,10 @@ progress:indeterminate {
 }
 
 .history-card {
+  position: relative;
   display: block;
   padding: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--text);
@@ -1995,6 +1997,26 @@ progress:indeterminate {
   box-shadow: none;
   transition: transform var(--step-fast), box-shadow var(--step-fast),
     border-color var(--step-fast);
+}
+
+.history-card::before {
+  content: attr(data-index);
+  position: absolute;
+  z-index: 1;
+  top: var(--space-1);
+  left: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line-strong);
+  background: var(--ink);
+  color: var(--cyan);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+}
+
+.history-card:hover::before {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .history-card:hover {
@@ -2020,13 +2042,11 @@ progress:indeterminate {
 .history-card span {
   display: block;
   padding: var(--space-1) var(--space-2) 0;
-  overflow: hidden;
   color: var(--muted);
   font-family: var(--font-micro);
   font-size: var(--text-micro);
   line-height: var(--line-micro);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .history-card small {

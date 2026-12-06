@@ -1799,21 +1799,33 @@ async function loadHistory() {
   try {
     const data = await fetchJson("/api/runs");
     const runs = data.runs || [];
+    $("historyEmpty").textContent = "还没有完成的任务。";
     $("historyEmpty").hidden = runs.length > 0;
-    $("historyGrid").replaceChildren(...runs.map((run) => {
+    $("historyGrid").replaceChildren(...runs.map((run, index) => {
       const card = document.createElement("button");
       card.type = "button";
       card.className = "history-card";
+      card.dataset.index = String(index + 1).padStart(2, "0");
       const image = document.createElement("img");
       image.src = run.final || "";
-      image.alt = "最近一次转换的最终图";
+      image.alt = `第 ${index + 1} 次转换的最终图`;
       image.loading = "lazy";
       const title = document.createElement("span");
       const config = run.config || {};
-      title.textContent = `${config.bits || "?"}-bit · ${config.size || "?"}² · ${config.solver || ""}`;
+      const solver = config.solver === "approx" ? "Sinkhorn" : "LAP";
+      const lambda = config.lam === "auto"
+        ? "λ auto"
+        : config.lam != null ? `λ ${Number(config.lam).toFixed(2)}` : "";
+      title.textContent = [
+        `${config.bits || "?"}-bit`,
+        `${config.size || "?"}²`,
+        solver,
+        lambda,
+      ].filter(Boolean).join(" · ");
       const time = document.createElement("small");
       time.textContent = timeAgo(run.created_at);
       card.append(image, title, time);
+      card.setAttribute("aria-label", `${title.textContent}，${time.textContent}`);
       card.addEventListener("click", () => openRun(run.id));
       return card;
     }));
