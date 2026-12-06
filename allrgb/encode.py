@@ -17,6 +17,7 @@ def encode_mp4(
             "-framerate", str(fps),
             "-i", str(frames_dir / "frame_%04d.png"),
             "-c:v", "libx264", "-pix_fmt", pix_fmt, "-crf", "20",
+            "-movflags", "+faststart",
             str(out_path),
         ],
         check=True,

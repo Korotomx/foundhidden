@@ -1,0 +1,220 @@
+"""Flask server and HTTP API for the local Jesen web UI."""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import logging
+import os
+import secrets
+import webbrowser
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from flask import Flask, abort, jsonify, request, send_file
+from PIL import Image
+
+from ..colors import make_all_colors
+from .jobs import (
+    ARTIFACTS,
+    BusyError,
+    ConfigError,
+    JobManager,
+    WebConfig,
+    _valid_job_id,
+)
+
+STATIC_DIR = Path(__file__).with_name("static")
+MAX_UPLOAD_MB = 32
+
+
+def create_app(
+    data_dir: Path | str | None = None,
+    token: str | None = None,
+    repo_root: Path | str | None = None,
+) -> Flask:
+    app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+    app.config["JESEN_TOKEN"] = token or secrets.token_urlsafe(24)
+
+    if data_dir is None:
+        data_dir = os.environ.get("JESEN_WEB_DATA") or (Path.home() / ".jesen-web")
+    manager = JobManager(Path(data_dir).expanduser(), repo_root=repo_root)
+    app.config["JESEN_MANAGER"] = manager
+    app.extensions["jesen"] = manager
+
+    preview_cache: dict[int, bytes] = {}
+
+    def require_token() -> None:
+        if request.headers.get("X-Jesen-Token") != app.config["JESEN_TOKEN"]:
+            abort(403)
+
+    @app.before_request
+    def same_origin_guard() -> None:
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            origin = request.headers.get("Origin")
+            if origin and urlsplit(origin).netloc != request.host:
+                abort(403)
+
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+    @app.get("/")
+    def index():
+        return send_file(STATIC_DIR / "index.html", mimetype="text/html")
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return ("", 204)
+
+    @app.get("/api/info")
+    def api_info():
+        return jsonify({
+            "token": app.config["JESEN_TOKEN"],
+            "max_upload_mb": MAX_UPLOAD_MB,
+            "source_preview": {
+                "12": "/api/source-preview?bits=12",
+                "14": "/api/source-preview?bits=14",
+            },
+        })
+
+    @app.get("/api/source-preview")
+    def api_source_preview():
+        try:
+            bits = int(request.args.get("bits", "12"))
+        except ValueError:
+            abort(400)
+        if bits not in (12, 14):
+            abort(400)
+        if bits not in preview_cache:
+            size = 64 if bits == 12 else 128
+            source, _, _ = make_all_colors(bits, size)
+            buf = io.BytesIO()
+            Image.fromarray(source).save(buf, format="PNG")
+            preview_cache[bits] = buf.getvalue()
+        return send_file(
+            io.BytesIO(preview_cache[bits]),
+            mimetype="image/png",
+            max_age=3600,
+        )
+
+    @app.post("/api/jobs")
+    def api_create_job():
+        require_token()
+        target = request.files.get("target")
+        if target is None:
+            return jsonify({"error": "target image is required"}), 400
+        source = request.files.get("source")
+        raw_config = request.form.get("config", "{}")
+        try:
+            config = WebConfig.from_payload(json.loads(raw_config))
+            job = manager.create(
+                target.read(),
+                source.read() if source is not None else None,
+                config,
+                target_name=target.filename,
+                source_name=source.filename if source is not None else None,
+            )
+        except json.JSONDecodeError:
+            return jsonify({"error": "config is not valid JSON"}), 400
+        except ConfigError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except BusyError as exc:
+            return jsonify({"error": "another job is running", "active": exc.args[0]}), 409
+        return jsonify({"id": job.id, "status": job.status}), 202
+
+    @app.get("/api/jobs/<job_id>")
+    def api_job(job_id: str):
+        if not _valid_job_id(job_id):
+            abort(404)
+        payload = manager.get(job_id)
+        if payload is None:
+            abort(404)
+        return jsonify(payload)
+
+    @app.post("/api/jobs/<job_id>/cancel")
+    def api_cancel_job(job_id: str):
+        require_token()
+        if not _valid_job_id(job_id):
+            abort(404)
+        if not manager.cancel(job_id):
+            return jsonify({"error": "job is not running"}), 409
+        return jsonify({"cancelled": True})
+
+    @app.get("/api/runs")
+    def api_runs():
+        return jsonify({"runs": manager.list_runs()})
+
+    @app.get("/runs/<job_id>/<name>")
+    def run_file(job_id: str, name: str):
+        if not _valid_job_id(job_id) or name not in ARTIFACTS:
+            abort(404)
+        subdir, filename = ARTIFACTS[name]
+        path = manager.runs_dir / job_id / subdir / filename
+        if not path.is_file():
+            abort(404)
+        download = request.args.get("download") == "1"
+        return send_file(
+            path,
+            conditional=True,
+            max_age=0,
+            as_attachment=download,
+            download_name=filename,
+        )
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        return jsonify({"error": f"upload exceeds the {MAX_UPLOAD_MB} MB limit"}), 413
+
+    @app.errorhandler(404)
+    def not_found(error):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "not found"}), 404
+        return error
+
+    return app
+
+
+def default_data_dir() -> Path:
+    return Path(
+        os.environ.get("JESEN_WEB_DATA") or (Path.home() / ".jesen-web")
+    ).expanduser()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="jesen-web",
+        description="Local browser UI for the Jesen algorithm.",
+    )
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="bind address (default: local only)")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--data-dir", type=Path, default=None,
+                        help=f"job storage (default: {default_data_dir()})")
+    parser.add_argument("--open", action="store_true",
+                        help="open the UI in the default browser")
+    args = parser.parse_args(argv)
+
+    app = create_app(data_dir=args.data_dir or default_data_dir())
+    manager: JobManager = app.config["JESEN_MANAGER"]
+    url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}/"
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    print(f"Jesen web UI: {url}")
+    print(f"Job data:     {manager.data_dir}")
+    if args.open:
+        webbrowser.open(url)
+    try:
+        app.run(host=args.host, port=args.port, threaded=True,
+                debug=False, use_reloader=False)
+    finally:
+        manager.shutdown()
+    return 0
+
+
+def entry() -> None:
+    raise SystemExit(main())

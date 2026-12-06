@@ -18,10 +18,15 @@ dependencies = [
 
 [project.optional-dependencies]
 gpu = ["cupy-cuda12x"]
+web = ["flask>=3.1"]
 
 [project.scripts]
 jesen = "allrgb.cli:entry"
 obama = "allrgb.cli:entry"  # alias for the source video's title
+jesen-web = "allrgb.web.server:entry"
 
 [tool.setuptools.packages.find]
 include = ["allrgb*"]
+
+[tool.setuptools.package-data]
+"allrgb.web" = ["static/*"]

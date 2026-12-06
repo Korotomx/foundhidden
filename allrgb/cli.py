@@ -27,6 +27,25 @@ from .encode import encode_gif, encode_mp4
 from .render import render_frames, save_static
 
 
+def emit_progress(stage: str, **fields) -> None:
+    """Write an atomic stage marker for the web UI.
+
+    Inactive unless JESEN_PROGRESS is set, so the CLI behaves exactly as
+    before for normal command-line use.
+    """
+    path = os.environ.get("JESEN_PROGRESS")
+    if not path:
+        return
+    payload = {"stage": stage, "time": time.time(), **fields}
+    try:
+        tmp = f"{path}.tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def parse_crop(text: str) -> tuple[int, int, int, int]:
     parts = text.split(",")
     if len(parts) != 4:
@@ -179,7 +198,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="load an assignment file; fails if its parameters do not match")
     p.add_argument("--no-cache", action="store_true",
                    help="disable automatic assignment cache read/write")
-    p.add_argument("--solver", choices=("auto", "dense", "sparse", "approx"), default="auto")
+    p.add_argument("--solver", choices=("auto", "exact", "dense", "sparse", "approx"),
+                   default="auto", help="exact is an alias for auto (dense LAP)")
     p.add_argument("--report-gap", action="store_true",
                    help="also run exact LAP and report the approximate objective gap")
     p.add_argument("--render", choices=("square", "voronoi"), default="square")
@@ -213,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.solver == "sparse":
         parser.error("sparse matching cannot guarantee a perfect matching on photo costs; use dense")
     solver_family = "approx" if args.solver == "approx" else "exact"
+    solver_arg = "auto" if args.solver == "exact" else args.solver
     if args.source != "auto" and not Path(args.source).exists():
         parser.error(f"source not found: {args.source}")
     if args.frames < 0 or args.fps < 1:
@@ -265,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         frames=args.frames,
         fps=args.fps,
         out=args.out,
-        solver=args.solver,
+        solver=solver_arg,
         render=args.render,
         voronoi_backend=args.voronoi_backend,
         supersample=args.supersample,
@@ -279,6 +300,8 @@ def main(argv: list[str] | None = None) -> int:
         force=args.force,
     )
 
+    emit_progress("loading", bits=cfg.bits, size=cfg.size, solver=solver_family)
+
     try:
         target = load_target(cfg.target, cfg.crop, cfg.size)
     except ValueError as exc:
@@ -287,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    emit_progress("lambda", lambda_auto=cfg.lambda_auto, move_target=cfg.move_target)
     lam, lambda_info = resolve_lambda(cfg)
 
     n = cfg.size * cfg.size
@@ -336,6 +360,13 @@ def main(argv: list[str] | None = None) -> int:
             "cache_invalid_reason": cache_reason,
         }, ensure_ascii=False))
         return 0
+    emit_progress(
+        "assignment",
+        lambda_=lam,
+        lambda_mode=lambda_info["lambda_mode"],
+        cache_hit=cache_hit,
+        estimated_lap_min=round(estimated_lap_min, 2),
+    )
     free_mb = available_ram_mb()
     if free_mb is not None and estimated_peak_mb > free_mb * 0.9 and not cfg.force:
         parser.error(
@@ -414,7 +445,15 @@ def main(argv: list[str] | None = None) -> int:
         if not cfg.no_cache or cfg.save_assignment is not None:
             save_assignment(save_to, result, key)
             cache_path = str(save_to)
+    emit_progress(
+        "assigned",
+        lap_s=round(lap_s, 3),
+        objective=float(result.objective),
+        cache_hit=cache_hit,
+        solver=solver_family,
+    )
     paths = save_static(source, target, result.final_img, cfg.out, cfg.target.stem)
+    emit_progress("static")
 
     src_pos = normalized_grid(cfg.size)
     move_sq = np.sum((result.goal_pos - src_pos) ** 2, axis=1)
@@ -436,7 +475,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             frames_dir = Path(tempfile.mkdtemp(prefix="obama_frames_"))
         try:
+            emit_progress("simulate", frames=cfg.frames)
             traj = simulate(src_pos, result.goal_pos, cfg.frames, cfg.physics)
+            emit_progress("rendering", frames=cfg.frames)
             render_started = time.perf_counter()
             frames_written = render_frames(
                 traj, colors, frames_dir,
@@ -473,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"({render_s * 1000 / frames_written:.0f} ms/frame); {hint}",
                     file=sys.stderr,
                 )
+            emit_progress("encoding", frames=frames_written)
             encode_mp4(
                 frames_dir, cfg.out / "obama_phase1.mp4", cfg.fps,
                 pix_fmt=cfg.pix_fmt,
@@ -543,6 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     (cfg.out / "metrics.json").write_text(
         json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+    emit_progress("done", elapsed_s=metrics["elapsed_s"])
 
     anim = f" | {frames_written} frames" if frames_written else ""
     greedy = (

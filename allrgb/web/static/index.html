@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jesen 算法 · 图像转换</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">J</div>
+      <div>
+        <h1>Jesen 算法</h1>
+        <p>每一种颜色只用一次 · 任意图像互相转换</p>
+      </div>
+    </div>
+    <a class="repo-link" href="https://github.com/Korotomx/reforming" target="_blank" rel="noreferrer">GitHub</a>
+  </header>
+
+  <main>
+    <p class="lede">
+      全色图把 4,096 / 16,384 个颜色各放一次，用最优匹配对齐目标图，再让粒子运动到位。
+      选一张目标图就能开始；也可以把任意图片作为起点。
+    </p>
+
+    <section class="panel" aria-labelledby="imagesTitle">
+      <div class="panel-head">
+        <h2 id="imagesTitle"><span class="step">01</span> 选择图像</h2>
+        <p>两张图都会裁成正方形，在浏览器里完成预览与导出。</p>
+      </div>
+
+      <div class="image-grid">
+        <article class="drop-card" id="sourceCard">
+          <div class="card-head">
+            <span class="tag">源图</span>
+            <button type="button" class="link-btn" id="sourceReset" hidden>恢复全色图</button>
+          </div>
+          <button type="button" class="dropzone" id="sourceDrop" aria-label="选择源图">
+            <img id="sourcePreview" alt="源图预览" hidden>
+            <span class="drop-empty" id="sourceEmpty">
+              <strong>全色图</strong>
+              <small>点击或拖入图片作为起点</small>
+            </span>
+          </button>
+          <p class="card-note" id="sourceNote">默认全色图：每个颜色只出现一次</p>
+          <input id="sourceInput" type="file" accept="image/png,image/jpeg,image/webp,image/*" hidden>
+        </article>
+
+        <div class="arrow" aria-hidden="true">→</div>
+
+        <article class="drop-card" id="targetCard">
+          <div class="card-head">
+            <span class="tag tag-accent">目标图</span>
+            <span class="required">必选</span>
+          </div>
+          <button type="button" class="dropzone" id="targetDrop" aria-label="选择目标图">
+            <img id="targetPreview" alt="目标图预览" hidden>
+            <span class="drop-empty" id="targetEmpty">
+              <strong>选择目标图</strong>
+              <small>点击或拖入你要变成的图片</small>
+            </span>
+          </button>
+          <p class="card-note" id="targetNote">没有选择目标图</p>
+          <input id="targetInput" type="file" accept="image/png,image/jpeg,image/webp,image/*" hidden>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="settingsTitle">
+      <div class="panel-head">
+        <h2 id="settingsTitle"><span class="step">02</span> 转换设置</h2>
+        <p>先用预设；需要更细的控制时展开高级参数。</p>
+      </div>
+
+      <div class="preset-grid" role="group" aria-label="质量预设">
+        <button type="button" class="preset active" data-preset="fast" aria-pressed="true">
+          <span class="preset-name">快速预览</span>
+          <span class="preset-spec">12-bit · 64×64</span>
+          <span class="preset-meta">4,096 色 · 约 1 分钟</span>
+        </button>
+        <button type="button" class="preset" data-preset="hd" aria-pressed="false">
+          <span class="preset-name">高清</span>
+          <span class="preset-spec">14-bit · 128×128 · Approx</span>
+          <span class="preset-meta">16,384 色 · 约 1–2 分钟</span>
+        </button>
+        <button type="button" class="preset preset-danger" data-preset="max" aria-pressed="false">
+          <span class="preset-name">极致</span>
+          <span class="preset-spec">14-bit · 128×128 · Exact</span>
+          <span class="preset-meta">约 25 分钟 · 峰值约 4.6 GB</span>
+        </button>
+        <div class="preset-current" id="presetCurrent" hidden>自定义</div>
+      </div>
+
+      <details class="advanced">
+        <summary>高级参数</summary>
+        <div class="adv-grid">
+          <label>网格
+            <select id="gridSelect">
+              <option value="12,64">12-bit · 64×64</option>
+              <option value="14,128">14-bit · 128×128</option>
+            </select>
+          </label>
+          <label>求解器
+            <select id="solverSelect">
+              <option value="exact">Exact（全局最优）</option>
+              <option value="approx">Approx（GPU 近似）</option>
+            </select>
+          </label>
+          <label class="wide">λ 移动惩罚 <output id="lambdaValue">0.50</output>
+            <input id="lambdaRange" type="range" min="0" max="5" step="0.05" value="0.5">
+            <span class="checkline"><input type="checkbox" id="lambdaAuto"> 自动标定（多跑几次小网格，较慢）</span>
+          </label>
+          <label>帧数
+            <input id="framesInput" type="number" min="1" max="600" step="10" value="120">
+          </label>
+          <label>帧率
+            <select id="fpsSelect">
+              <option value="15">15 fps</option>
+              <option value="30" selected>30 fps</option>
+              <option value="60">60 fps</option>
+            </select>
+          </label>
+          <label>渲染
+            <select id="renderSelect">
+              <option value="voronoi" selected>Voronoi</option>
+              <option value="square">方块</option>
+            </select>
+          </label>
+          <label>超采样
+            <select id="supersampleSelect">
+              <option value="1">1×</option>
+              <option value="2" selected>2×</option>
+              <option value="3">3×</option>
+            </select>
+          </label>
+          <label>色彩空间
+            <select id="colorSpaceSelect">
+              <option value="srgb" selected>sRGB</option>
+              <option value="oklab">Oklab</option>
+            </select>
+          </label>
+          <label>像素格式
+            <select id="pixFmtSelect">
+              <option value="yuv420p" selected>yuv420p（浏览器兼容）</option>
+              <option value="yuv444p">yuv444p（仅保证下载）</option>
+            </select>
+          </label>
+        </div>
+        <p class="adv-note">
+          14-bit Exact 在这台机器上约需 25 分钟和 4.6 GB 内存；内存不足时任务会直接失败并显示原因。
+          Oklab 建议配合自动 λ 使用。
+        </p>
+      </details>
+    </section>
+
+    <section class="panel" aria-labelledby="runTitle">
+      <div class="panel-head">
+        <h2 id="runTitle"><span class="step">03</span> 开始转换</h2>
+        <p>同一时间只跑一个任务，避免两次 14-bit 求解叠加吃满内存。</p>
+      </div>
+
+      <div class="run-row">
+        <button type="button" id="startBtn" class="primary" disabled>开始转换</button>
+        <button type="button" id="cancelBtn" class="ghost" hidden>取消任务</button>
+        <p id="runHint" class="hint">请先选择目标图</p>
+      </div>
+
+      <div id="progressPanel" hidden>
+        <div class="progress-head">
+          <span id="stageLabel">准备中</span>
+          <span id="elapsedLabel">0:00</span>
+        </div>
+        <progress id="progressBar" max="1"></progress>
+        <p id="progressDetail" class="hint"></p>
+        <p id="statusLine" class="sr-only" role="status" aria-live="polite"></p>
+        <ol class="stage-list" id="stageList">
+          <li data-stage="assignment">颜色分配</li>
+          <li data-stage="simulate">物理模拟</li>
+          <li data-stage="rendering">渲染帧</li>
+          <li data-stage="encoding">编码视频</li>
+        </ol>
+        <pre id="errorLog" hidden></pre>
+      </div>
+    </section>
+
+    <section class="panel" id="resultPanel" aria-labelledby="resultTitle" hidden>
+      <div class="panel-head">
+        <h2 id="resultTitle"><span class="step">04</span> 结果</h2>
+        <p id="resultSummary"></p>
+      </div>
+      <div class="result-grid">
+        <div class="result-video">
+          <video id="resultVideo" controls loop playsinline preload="metadata"></video>
+          <p id="videoNote" class="hint warn" hidden>当前浏览器可能不支持这个像素格式，请下载 MP4 用本地播放器观看。</p>
+        </div>
+        <div class="result-info">
+          <div class="metrics" id="metricsGrid"></div>
+          <div class="download-row" id="downloadRow"></div>
+          <div class="result-stills">
+            <figure>
+              <img id="finalImg" alt="算法生成的最终图">
+              <figcaption>最终图</figcaption>
+            </figure>
+            <figure>
+              <img id="comparisonImg" alt="源图、目标图与最终图的对比">
+              <figcaption>源图 / 目标图 / 最终图</figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="historyTitle">
+      <div class="panel-head">
+        <h2 id="historyTitle">最近转换</h2>
+        <p>结果保存在本机，不会上传到任何服务器。</p>
+      </div>
+      <div class="history-grid" id="historyGrid">
+        <p class="hint" id="historyEmpty">还没有完成的任务。</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="cropDialog" class="crop-dialog">
+    <div class="crop-head">
+      <h2>裁剪为正方形</h2>
+      <button type="button" class="icon-btn" id="cropClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="crop-stage">
+      <canvas id="cropCanvas" width="560" height="560"></canvas>
+      <div class="crop-grid" aria-hidden="true"></div>
+    </div>
+    <div class="crop-controls">
+      <label class="zoom-row">缩放
+        <input id="zoomRange" type="range" min="1" max="4" step="0.01" value="1">
+      </label>
+      <p class="hint">拖动图像调整位置；确认后导出 1024×1024 PNG。</p>
+      <div class="crop-actions">
+        <button type="button" id="cropCancel">取消</button>
+        <button type="button" id="cropConfirm" class="primary">使用这张图</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
