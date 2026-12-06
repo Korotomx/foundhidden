@@ -17,6 +17,8 @@ const PRESETS = {
   },
 };
 
+const PRESET_LABELS = {fast: "速览", hd: "成片", max: "精算"};
+
 const TERMINAL = new Set(["done", "error", "cancelled", "interrupted"]);
 
 const state = {
@@ -110,25 +112,18 @@ function bindEvents() {
     button.addEventListener("click", () => applyPreset(button.dataset.preset));
   });
 
+  const onParamChanged = () => {
+    if (state.syncing) return;
+    markCustom();
+    refreshSettings();
+  };
   const advanced = [
     "gridSelect", "solverSelect", "lambdaRange", "lambdaAuto", "framesInput",
     "fpsSelect", "renderSelect", "supersampleSelect", "colorSpaceSelect", "pixFmtSelect",
   ];
   for (const id of advanced) {
-    $(id).addEventListener("input", () => {
-      if (state.syncing) return;
-      markCustom();
-      updateLambdaLabel();
-      updateSpecStrip();
-      updateStartState();
-    });
-    $(id).addEventListener("change", () => {
-      if (state.syncing) return;
-      markCustom();
-      updateLambdaLabel();
-      updateSpecStrip();
-      updateStartState();
-    });
+    $(id).addEventListener("input", onParamChanged);
+    $(id).addEventListener("change", onParamChanged);
   }
   $("gridSelect").addEventListener("change", () => {
     if (!state.sourceBlob) setAutoSourcePreview();
@@ -381,11 +376,9 @@ function applyPreset(name) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  $("presetCurrent").hidden = true;
-  updateLambdaLabel();
-  updateSpecStrip();
+  updatePresetBadge();
+  refreshSettings();
   if (!state.sourceBlob) setAutoSourcePreview();
-  updateStartState();
 }
 
 function markCustom() {
@@ -394,7 +387,22 @@ function markCustom() {
     button.classList.remove("active");
     button.setAttribute("aria-pressed", "false");
   });
-  $("presetCurrent").hidden = false;
+  updatePresetBadge();
+}
+
+function updatePresetBadge() {
+  const badge = $("presetCurrent");
+  if (!badge) return;
+  const label = state.preset ? PRESET_LABELS[state.preset] : null;
+  badge.textContent = label ? `预设：${label}` : "自定义参数";
+  badge.classList.toggle("custom", !label);
+}
+
+function refreshSettings() {
+  updateLambdaLabel();
+  updateSpecStrip();
+  updateConfigSummary();
+  updateStartState();
 }
 
 function updateLambdaLabel() {
@@ -405,13 +413,12 @@ function updateLambdaLabel() {
 
 function readConfig() {
   const [bits, size] = $("gridSelect").value.split(",").map(Number);
-  const frames = Number($("framesInput").value);
   return {
     bits,
     size,
     solver: $("solverSelect").value,
     lam: $("lambdaAuto").checked ? "auto" : Number($("lambdaRange").value),
-    frames: Number.isFinite(frames) ? frames : 120,
+    frames: Number($("framesInput").value),
     fps: Number($("fpsSelect").value),
     render: $("renderSelect").value,
     supersample: Number($("supersampleSelect").value),
@@ -420,19 +427,64 @@ function readConfig() {
   };
 }
 
+function validateConfig(config) {
+  if (config.bits !== 12 && config.bits !== 14) {
+    return "位数必须是 12 或 14。";
+  }
+  const limit = config.bits === 12 ? 4096 : 16384;
+  const maxSide = Math.floor(Math.sqrt(limit));
+  if (!Number.isInteger(config.size) || config.size < 2 || config.size > maxSide) {
+    return `网格必须是 2 到 ${maxSide} 之间的整数。`;
+  }
+  if (config.solver !== "exact" && config.solver !== "approx") {
+    return "求解器必须是 Exact/LAP 或 Approx/Sinkhorn。";
+  }
+  if (config.lam !== "auto" && (
+    !Number.isFinite(config.lam) || config.lam < 0 || config.lam > 20
+  )) {
+    return "λ 必须在 0 到 20 之间，或勾选自动标定。";
+  }
+  if (!Number.isInteger(config.frames) || config.frames < 1 || config.frames > 600) {
+    return "帧数必须是 1 到 600 之间的整数。";
+  }
+  if (!Number.isInteger(config.fps) || config.fps < 1 || config.fps > 60) {
+    return "帧率必须在 1 到 60 之间。";
+  }
+  if (config.render !== "square" && config.render !== "voronoi") {
+    return "渲染方式必须是 Voronoi 或方块。";
+  }
+  if (![1, 2, 3].includes(config.supersample)) {
+    return "超采样必须是 1×、2× 或 3×。";
+  }
+  if (config.color_space !== "srgb" && config.color_space !== "oklab") {
+    return "色彩空间必须是 sRGB 或 Oklab。";
+  }
+  if (config.pix_fmt !== "yuv420p" && config.pix_fmt !== "yuv444p") {
+    return "像素格式必须是 yuv420p 或 yuv444p。";
+  }
+  return "";
+}
+
 function updateSpecStrip() {
   const config = readConfig();
+  const side = Number.isFinite(config.size) ? config.size : "—";
+  const colors = Number.isFinite(config.size)
+    ? (config.size * config.size).toLocaleString("en-US")
+    : "—";
+  const lambda = config.lam === "auto"
+    ? "λ auto"
+    : Number.isFinite(config.lam) ? `λ ${Number(config.lam).toFixed(2)}` : "λ —";
+  const frames = Number.isFinite(config.frames) ? config.frames : "—";
   const values = [
     `${config.bits}-bit`,
-    `${config.size} × ${config.size}`,
-    `${(config.size * config.size).toLocaleString("en-US")} colors`,
+    `${side} × ${side}`,
+    `${colors} colors`,
     config.solver === "approx" ? "Sinkhorn" : "LAP",
-    config.lam === "auto" ? "λ auto" : `λ ${Number(config.lam).toFixed(2)}`,
+    lambda,
     config.render,
     config.supersample > 1 ? `${config.supersample}× SS` : null,
-    `${config.frames} fr`,
+    `${frames} fr`,
   ].filter(Boolean);
-  const colors = (config.size * config.size).toLocaleString("en-US");
   $("taglineColors").textContent = colors;
   $("specValues").replaceChildren(...values.map((value) => {
     const span = document.createElement("span");
@@ -441,15 +493,59 @@ function updateSpecStrip() {
   }));
 }
 
+function updateConfigSummary() {
+  const config = readConfig();
+  const side = Number.isFinite(config.size) ? config.size : "—";
+  const lambda = config.lam === "auto"
+    ? "auto"
+    : Number.isFinite(config.lam) ? Number(config.lam).toFixed(2) : "—";
+  const frames = Number.isFinite(config.frames) ? config.frames : "—";
+  const fps = Number.isFinite(config.fps) ? config.fps : "—";
+  const rows = [
+    ["网格", `${config.bits}-bit · ${side} × ${side}`],
+    ["求解器", config.solver === "approx" ? "Sinkhorn" : "LAP"],
+    ["λ", lambda],
+    ["帧", `${frames} @ ${fps} fps`],
+    ["渲染", `${config.render}${config.supersample > 1 ? ` · ${config.supersample}× SS` : ""}`],
+    ["色彩", config.color_space === "oklab" ? "Oklab" : "sRGB"],
+    ["像素", config.pix_fmt],
+  ];
+  $("configSummary").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "config-row";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    row.append(name, strong);
+    return row;
+  }));
+
+  const warnings = [];
+  if (config.bits === 14 && config.solver === "exact") {
+    warnings.push("14-bit 精确解约 25 分钟、峰值约 4.6 GB；内存不足会失败。");
+  }
+  if (config.pix_fmt === "yuv444p") {
+    warnings.push("yuv444p 部分浏览器无法预览，建议下载后用本地播放器观看。");
+  }
+  const warning = $("configWarning");
+  warning.hidden = warnings.length === 0;
+  warning.textContent = warnings.join(" ");
+}
+
 function updateStartState() {
   const busy = state.jobId !== null;
-  $("startBtn").disabled = busy || !state.token || !state.targetBlob;
+  const error = validateConfig(readConfig());
+  $("startBtn").disabled = busy || !state.token || !state.targetBlob || Boolean(error);
+  $("runHint").classList.toggle("warn", Boolean(error) || !state.token);
   if (busy) {
     $("runHint").textContent = "任务运行中，完成或取消后才能开始下一个。";
   } else if (!state.token) {
     $("runHint").textContent = "本地服务未连接。";
   } else if (!state.targetBlob) {
     $("runHint").textContent = "请先选择目标图。";
+  } else if (error) {
+    $("runHint").textContent = `参数错误：${error}`;
   } else {
     $("runHint").textContent = "就绪，可以开始。";
   }
@@ -460,8 +556,10 @@ function updateStartState() {
 async function startJob() {
   if (!state.targetBlob || !state.token || state.jobId !== null) return;
   const config = readConfig();
-  if (!Number.isFinite(config.frames) || config.frames < 1 || config.frames > 600) {
-    notify("帧数需要在 1 到 600 之间。");
+  const configError = validateConfig(config);
+  if (configError) {
+    notify(`参数错误：${configError}`);
+    updateStartState();
     return;
   }
   const form = new FormData();
@@ -469,8 +567,6 @@ async function startJob() {
   if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
   form.append("config", JSON.stringify(config));
 
-  const advanced = document.querySelector("details.advanced");
-  if (advanced) advanced.open = false;
   $("startBtn").disabled = true;
   $("runHint").textContent = "正在提交任务…";
   try {

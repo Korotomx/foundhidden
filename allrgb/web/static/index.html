@@ -121,18 +121,21 @@
             <span class="preset-time">~25 min</span>
           </button>
         </div>
-        <div class="preset-current" id="presetCurrent" hidden>自定义参数</div>
+        <div class="preset-current" id="presetCurrent" aria-live="polite">预设：速览</div>
 
-        <details class="advanced">
-          <summary>高级参数</summary>
+        <section class="params" aria-labelledby="paramsTitle">
+          <div class="params-head">
+            <h3 id="paramsTitle">全部参数</h3>
+            <span class="params-note">预设只是起点</span>
+          </div>
           <div class="adv-grid">
-            <label>网格
+            <label class="wide">网格
               <select id="gridSelect">
                 <option value="12,64">12-bit · 64×64</option>
                 <option value="14,128">14-bit · 128×128</option>
               </select>
             </label>
-            <label>求解器
+            <label class="wide">求解器
               <select id="solverSelect">
                 <option value="exact">Exact / LAP</option>
                 <option value="approx">Approx / Sinkhorn</option>
@@ -178,10 +181,12 @@
               </select>
             </label>
           </div>
-          <p class="adv-note">14-bit 精确解约需 25 分钟 / 4.6 GB；内存不足会直接失败并显示原因。Oklab 建议配合自动 λ。</p>
-        </details>
+          <p class="adv-note">改动任意值会进入自定义状态。14-bit 精确解约需 25 分钟 / 4.6 GB；Oklab 建议配合自动 λ。</p>
+        </section>
 
         <div class="run-block">
+          <div class="config-summary" id="configSummary"></div>
+          <p class="config-warning" id="configWarning" hidden></p>
           <div class="run-actions">
             <button type="button" id="startBtn" class="primary run-btn" disabled>开始转换</button>
             <button type="button" id="cancelBtn" class="ghost" hidden>取消</button>

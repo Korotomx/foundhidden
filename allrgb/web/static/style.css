@@ -745,12 +745,46 @@ main {
 
 .preset-current {
   margin-top: var(--space-2);
-  color: var(--accent);
+  color: var(--faint);
   font-family: var(--font-micro);
   font-size: var(--text-micro);
   line-height: var(--line-micro);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.preset-current.custom {
+  color: var(--accent);
+}
+
+.params {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.params-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.params-head h3 {
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.params-note {
+  color: var(--faint);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
 }
 
 .advanced {
@@ -926,6 +960,50 @@ input[type="checkbox"]:checked {
   margin-top: var(--space-5);
   padding-top: var(--space-4);
   border-top: 1px solid var(--line);
+}
+
+.config-summary {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.config-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.config-row span {
+  color: var(--faint);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+}
+
+.config-row strong {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  font-weight: 400;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-warning {
+  margin-bottom: var(--space-2);
+  color: var(--danger);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
 }
 
 .run-actions {
@@ -1558,6 +1636,14 @@ progress:indeterminate {
 
   .scene-bar {
     flex-wrap: wrap;
+  }
+
+  .params-head {
+    flex-wrap: wrap;
+  }
+
+  .config-summary {
+    grid-template-columns: 1fr;
   }
 
   .plate-grid {
