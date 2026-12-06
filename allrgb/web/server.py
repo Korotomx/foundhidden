@@ -33,10 +33,12 @@ def create_app(
     token: str | None = None,
     repo_root: Path | str | None = None,
     command: list[str] | None = None,
+    allow_lan: bool = False,
 ) -> Flask:
     app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
     app.config["JESEN_TOKEN"] = token or secrets.token_urlsafe(24)
+    app.config["JESEN_ALLOW_LAN"] = allow_lan
 
     if data_dir is None:
         data_dir = os.environ.get("JESEN_WEB_DATA") or (Path.home() / ".jesen-web")
@@ -54,6 +56,10 @@ def create_app(
 
     @app.before_request
     def same_origin_guard() -> None:
+        if request.path.startswith("/api/") and not app.config["JESEN_ALLOW_LAN"]:
+            host = request.host.split(":", 1)[0].strip("[]").lower()
+            if host not in ("127.0.0.1", "localhost", "::1"):
+                abort(403)
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("Origin")
             if origin and urlsplit(origin).netloc != request.host:
@@ -63,6 +69,14 @@ def create_app(
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' blob: data:; "
+            "media-src 'self' blob:; script-src 'self'; style-src 'self'; "
+            "connect-src 'self'; base-uri 'none'; form-action 'self'; "
+            "frame-ancestors 'none'",
+        )
         if request.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
@@ -203,7 +217,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="open the UI in the default browser")
     args = parser.parse_args(argv)
 
-    app = create_app(data_dir=args.data_dir or default_data_dir())
+    loopback = ("127.0.0.1", "localhost", "::1")
+    app = create_app(
+        data_dir=args.data_dir or default_data_dir(),
+        allow_lan=args.host not in loopback,
+    )
     manager: JobManager = app.config["JESEN_MANAGER"]
     url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}/"
     logging.getLogger("werkzeug").setLevel(logging.WARNING)

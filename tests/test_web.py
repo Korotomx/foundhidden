@@ -126,10 +126,12 @@ class WebApiTest(unittest.TestCase):
         index = self.client.get("/")
         self.assertEqual(index.status_code, 200)
         self.assertIn(b"Jesen", index.data)
+        index.close()
         for asset in ("app.js", "style.css"):
             response = self.client.get(f"/static/{asset}")
             self.assertEqual(response.status_code, 200, asset)
             self.assertGreater(len(response.data), 1000)
+            response.close()
 
     def test_info_and_source_preview(self) -> None:
         info = self.client.get("/api/info").get_json()
@@ -138,6 +140,8 @@ class WebApiTest(unittest.TestCase):
         self.assertEqual(preview.status_code, 200)
         self.assertEqual(preview.mimetype, "image/png")
         self.assertEqual(self.client.get("/api/source-preview?bits=13").status_code, 400)
+        blocked = self.client.get("/api/info", headers={"Host": "evil.example"})
+        self.assertEqual(blocked.status_code, 403)
 
     def test_tiny_job_end_to_end(self) -> None:
         response = self.post_job(tiny_config())
@@ -153,14 +157,18 @@ class WebApiTest(unittest.TestCase):
         video = self.client.get(payload["result"]["video"])
         self.assertEqual(video.status_code, 200)
         self.assertEqual(video.headers.get("Accept-Ranges"), "bytes")
+        video.close()
         partial = self.client.get(
             payload["result"]["video"], headers={"Range": "bytes=0-99"}
         )
         self.assertEqual(partial.status_code, 206)
         self.assertEqual(len(partial.data), 100)
         self.assertTrue(partial.headers.get("Content-Range"))
+        partial.close()
 
-        metrics = self.client.get(payload["result"]["metrics"]).get_json()
+        metrics_response = self.client.get(payload["result"]["metrics"])
+        metrics = metrics_response.get_json()
+        metrics_response.close()
         self.assertEqual(metrics["frames"], 8)
         self.assertEqual(metrics["solver"], "exact")
 

@@ -191,13 +191,13 @@ def normalize_image(data: bytes, label: str = "image") -> bytes:
         raise ConfigError(f"{label} is empty")
     try:
         with Image.open(io.BytesIO(data)) as img:
-            img.load()
             width, height = img.size
             if width * height > MAX_IMAGE_PIXELS:
                 raise ConfigError(
                     f"{label} is too large ({width}x{height}); "
                     f"limit is {MAX_IMAGE_PIXELS} pixels"
                 )
+            img.load()
             img = ImageOps.exif_transpose(img).convert("RGB")
             buf = io.BytesIO()
             img.save(buf, format="PNG")
@@ -639,11 +639,18 @@ def _tail(path: Path, lines: int = 40) -> str:
 
 def _cleanup_partial(job: Job) -> None:
     shutil.rmtree(job.frames_dir, ignore_errors=True)
-    for name in ("obama_phase1.mp4", "obama_phase1.gif", "metrics.json"):
+    for name in ("obama_phase1.mp4", "obama_phase1.gif", "metrics.json",
+                 "final_target.png", "comparison.png"):
         try:
             (job.out / name).unlink()
-        except FileNotFoundError:
+        except OSError:
             pass
+    for pattern in ("source_all_colors_*.png", "target_target_*.png"):
+        for path in job.out.glob(pattern):
+            try:
+                path.unlink()
+            except OSError:
+                pass
 
 
 def _find_repo_root() -> Path | None:
