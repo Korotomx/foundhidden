@@ -6,6 +6,8 @@ from pathlib import Path
 
 DEFAULT_CROP = (570, 0, 1210, 640)
 DEFAULT_OUT = Path("foundhidden_out")
+VIDEO_NAME = "foundhidden.mp4"
+GIF_NAME = "foundhidden.gif"
 
 
 @dataclass(frozen=True)

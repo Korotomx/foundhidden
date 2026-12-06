@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Jesen algorithm CLI from a checkout without installing."""
+"""Compatibility launcher for the old Jesen name; use `foundhidden` or -m allrgb."""
 from __future__ import annotations
 
 import sys

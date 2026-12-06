@@ -26,7 +26,7 @@ from .assign import normalized_grid, solve_assignment
 from .cache import cache_key, load_assignment, mismatch, read_meta, save_assignment
 from .color import srgb_to_oklab
 from .colors import make_all_colors
-from .config import DEFAULT_CROP, DEFAULT_OUT, Config
+from .config import DEFAULT_CROP, DEFAULT_OUT, GIF_NAME, VIDEO_NAME, Config
 from .encode import encode_gif, encode_mp4
 from .render import render_frames, save_static
 
@@ -495,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
             if frames_dir.exists():
                 shutil.rmtree(frames_dir)
         else:
-            frames_dir = Path(tempfile.mkdtemp(prefix="obama_frames_"))
+            frames_dir = Path(tempfile.mkdtemp(prefix="foundhidden_frames_"))
         try:
             emit_progress("simulate", frames=cfg.frames)
             traj = simulate(src_pos, result.goal_pos, cfg.frames, cfg.physics)
@@ -538,10 +538,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
             emit_progress("encoding", frames=frames_written)
             encode_mp4(
-                frames_dir, cfg.out / "foundhidden.mp4", cfg.fps,
+                frames_dir, cfg.out / VIDEO_NAME, cfg.fps,
                 pix_fmt=cfg.pix_fmt,
             )
-            encode_gif(frames_dir, cfg.out / "foundhidden.gif", cfg.fps)
+            encode_gif(frames_dir, cfg.out / GIF_NAME, cfg.fps)
         finally:
             if not cfg.keep_frames:
                 shutil.rmtree(frames_dir, ignore_errors=True)

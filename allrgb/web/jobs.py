@@ -23,6 +23,8 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
+from ..config import GIF_NAME, VIDEO_NAME
+
 RUNNING_STATES = {"queued", "running", "cancelling"}
 TERMINAL_STATES = {"done", "error", "cancelled", "interrupted"}
 
@@ -40,8 +42,8 @@ STAGE_LABELS = {
 }
 
 ARTIFACTS = {
-    "video.mp4": ("out", "foundhidden.mp4"),
-    "preview.gif": ("out", "foundhidden.gif"),
+    "video.mp4": ("out", VIDEO_NAME),
+    "preview.gif": ("out", GIF_NAME),
     "final.png": ("out", "final_target.png"),
     "comparison.png": ("out", "comparison.png"),
     "metrics.json": ("out", "metrics.json"),
@@ -51,6 +53,7 @@ ARTIFACTS = {
 }
 
 # Runs created before 3.0.0 used the video source's title as the filename.
+# Drop this table when those runs no longer need to be readable.
 LEGACY_ARTIFACTS = {
     "video.mp4": ("out", "obama_phase1.mp4"),
     "preview.gif": ("out", "obama_phase1.gif"),
@@ -746,7 +749,7 @@ def _tail(path: Path, lines: int = 40) -> str:
 
 def _cleanup_partial(job: Job) -> None:
     shutil.rmtree(job.frames_dir, ignore_errors=True)
-    for name in ("foundhidden.mp4", "foundhidden.gif", "obama_phase1.mp4",
+    for name in (VIDEO_NAME, GIF_NAME, "obama_phase1.mp4",
                  "obama_phase1.gif", "metrics.json", "final_target.png",
                  "comparison.png"):
         try:
@@ -763,7 +766,9 @@ def _cleanup_partial(job: Job) -> None:
 
 def _find_repo_root() -> Path | None:
     candidate = Path(__file__).resolve().parents[2]
-    return candidate if (candidate / "jesen.py").exists() else None
+    if (candidate / "pyproject.toml").is_file() and (candidate / "allrgb").is_dir():
+        return candidate
+    return None
 
 
 def _popen_session_kwargs() -> dict[str, Any]:
