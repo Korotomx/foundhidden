@@ -1733,6 +1733,7 @@ progress:indeterminate {
   border: 1px solid var(--line);
   background: #020304;
   object-fit: contain;
+  image-rendering: pixelated;
 }
 
 #videoNote {
@@ -1774,7 +1775,6 @@ progress:indeterminate {
   font-size: var(--text-micro);
   line-height: var(--line-micro);
   letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .metric strong {
@@ -1838,6 +1838,142 @@ progress:indeterminate {
   font-size: var(--text-micro);
   line-height: var(--line-micro);
   letter-spacing: 0.06em;
+}
+
+.compare-block {
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.compare-kicker {
+  color: var(--cyan);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+  letter-spacing: 0.06em;
+}
+
+.compare-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.compare-mode.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.compare-stage {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #020304;
+}
+
+.compare-stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.compare-after {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 50%);
+}
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-1px);
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.compare-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--accent);
+  background: var(--ink);
+}
+
+.compare-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+}
+
+.compare-range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+
+.compare-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 100%;
+  background: transparent;
+}
+
+.compare-range::-moz-range-track {
+  height: 100%;
+  background: transparent;
+}
+
+.compare-range::-moz-range-thumb {
+  width: 24px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.compare-range:focus-visible {
+  opacity: 0.01;
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.compare-labels {
+  display: flex;
+  justify-content: space-between;
+  max-width: 640px;
+  margin: var(--space-1) auto 0;
+  color: var(--faint);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
 }
 
 /* ---------------------------------------------------------------- history */

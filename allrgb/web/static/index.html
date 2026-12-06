@@ -297,6 +297,22 @@
           </div>
         </div>
       </div>
+      <div class="compare-block" id="compareBlock">
+        <div class="compare-head">
+          <span class="compare-kicker">COMPARE / 拖动分割线</span>
+          <div class="compare-modes" role="group" aria-label="对比模式">
+            <button type="button" class="scene-btn compare-mode active" id="compareTargetBtn" data-compare="target" aria-pressed="true">目标 ↔ 最终</button>
+            <button type="button" class="scene-btn compare-mode" id="compareSourceBtn" data-compare="source" aria-pressed="false">源图 ↔ 最终</button>
+          </div>
+        </div>
+        <div class="compare-stage" id="compareStage">
+          <img id="compareBefore" alt="目标图">
+          <div class="compare-after" id="compareAfter"><img id="compareAfterImg" alt="最终图"></div>
+          <div class="compare-divider" id="compareDivider" aria-hidden="true"></div>
+          <input id="compareRange" class="compare-range" type="range" min="0" max="100" value="50" step="1" aria-label="对比分割线" aria-valuetext="50% 目标，50% 最终">
+        </div>
+        <div class="compare-labels"><span id="compareBeforeLabel">目标</span><span>最终</span></div>
+      </div>
     </section>
 
     <section class="history-section" aria-labelledby="historyTitle">

@@ -140,6 +140,8 @@ class WebApiTest(unittest.TestCase):
         self.assertIn(b'id="tradeoffChips"', index.data)
         self.assertIn(b'id="particleCanvas"', index.data)
         self.assertIn(b'id="particlePlay"', index.data)
+        self.assertIn(b'id="compareStage"', index.data)
+        self.assertIn(b'id="compareRange"', index.data)
         self.assertNotIn(b'class="advanced"', index.data)
         index.close()
         for asset in ("app.js", "space.js", "style.css"):
@@ -178,7 +180,7 @@ class WebApiTest(unittest.TestCase):
         payload = self.wait_for(job_id, {"done", "error"})
         self.assertEqual(payload["status"], "done", payload.get("error"))
         self.assertEqual(payload["progress"]["value"], 1.0)
-        for key in ("video", "preview", "final", "comparison", "metrics"):
+        for key in ("video", "preview", "final", "comparison", "metrics", "target"):
             self.assertIn(key, payload["result"])
 
         video = self.client.get(payload["result"]["video"])
@@ -214,6 +216,7 @@ class WebApiTest(unittest.TestCase):
         payload = self.wait_for(response.get_json()["id"], {"done", "error"})
         self.assertEqual(payload["status"], "done", payload.get("error"))
         self.assertTrue(payload["has_source"])
+        self.assertIn("source", payload["result"])
 
     def test_rejects_invalid_requests(self) -> None:
         self.assertEqual(self.post_job(tiny_config(bits=13)).status_code, 400)

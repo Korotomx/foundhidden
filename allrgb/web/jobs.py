@@ -45,6 +45,8 @@ ARTIFACTS = {
     "final.png": ("out", "final_target.png"),
     "comparison.png": ("out", "comparison.png"),
     "metrics.json": ("out", "metrics.json"),
+    "target.png": (".", "target.png"),
+    "source.png": (".", "source.png"),
     "log.txt": (".", "log.txt"),
 }
 
@@ -541,7 +543,7 @@ class JobManager:
             "estimate_minutes": round(job.config.estimate_minutes(), 1),
             "error": job.error,
             "metrics": _public_metrics(job.metrics),
-            "result": _result_urls(job.id, job.out) if job.status == "done" else {},
+            "result": _result_urls(job.id, job.directory) if job.status == "done" else {},
         }
 
     def _status_from_disk(self, job_id: str) -> dict[str, Any] | None:
@@ -572,7 +574,7 @@ class JobManager:
             "estimate_minutes": meta.get("estimate_minutes", 0),
             "error": meta.get("error"),
             "metrics": _public_metrics(meta.get("metrics")),
-            "result": _result_urls(job_id, directory / "out") if status == "done" else {},
+            "result": _result_urls(job_id, directory) if status == "done" else {},
         }
 
     def _write_meta(self, job: Job) -> None:
@@ -642,12 +644,12 @@ def _progress(job: Job, frames_done: int, frames_total: int) -> dict[str, Any]:
     return {"mode": "indeterminate", "value": 0.0}
 
 
-def _result_urls(job_id: str, out: Path) -> dict[str, str]:
+def _result_urls(job_id: str, directory: Path) -> dict[str, str]:
     urls = {}
-    for name, (_, filename) in ARTIFACTS.items():
+    for name, (subdir, filename) in ARTIFACTS.items():
         if name == "log.txt":
             continue
-        if (out / filename).exists():
+        if (directory / subdir / filename).is_file():
             urls[name.split(".")[0]] = _url(job_id, name)
     return urls
 

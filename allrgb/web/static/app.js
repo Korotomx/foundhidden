@@ -59,6 +59,10 @@ const state = {
   particleElapsed: 0,
   particleReduced: particleMotion.matches,
   particleWasPlaying: false,
+  compareMode: "target",
+  compareTargetUrl: "",
+  compareSourceUrl: "",
+  compareSplit: 50,
   syncing: false,
 };
 
@@ -151,6 +155,12 @@ function bindEvents() {
   $("particlePlay").addEventListener("click", toggleParticle);
   $("particleReset").addEventListener("click", () => {
     resetParticle({autoplay: !state.particleReduced});
+  });
+  $("compareRange").addEventListener("input", () => {
+    updateCompareSplit($("compareRange").value);
+  });
+  document.querySelectorAll(".compare-mode").forEach((button) => {
+    button.addEventListener("click", () => setCompareMode(button.dataset.compare));
   });
   if (particleMotion.addEventListener) {
     particleMotion.addEventListener("change", onParticleMotionChange);
@@ -1681,6 +1691,50 @@ async function cancelJob() {
 
 // ------------------------------------------------------------------ result
 
+function updateCompareSplit(rawValue) {
+  const value = Math.max(0, Math.min(100, Number(rawValue) || 0));
+  state.compareSplit = value;
+  $("compareAfter").style.clipPath = `inset(0 0 0 ${value}%)`;
+  $("compareDivider").style.left = `${value}%`;
+  $("compareRange").value = String(value);
+  const label = state.compareMode === "source" ? "源图" : "目标";
+  $("compareRange").setAttribute(
+    "aria-valuetext",
+    `${value}% ${label}，${100 - value}% 最终`
+  );
+}
+
+function setCompareMode(mode) {
+  if (mode === "target" && !state.compareTargetUrl) mode = "source";
+  if (mode === "source" && !state.compareSourceUrl) mode = "target";
+  if (mode === "target" && !state.compareTargetUrl) return;
+  if (mode === "source" && !state.compareSourceUrl) return;
+  state.compareMode = mode;
+  const source = mode === "source";
+  $("compareBefore").src = source ? state.compareSourceUrl : state.compareTargetUrl;
+  $("compareBefore").alt = source ? "源图" : "目标图";
+  $("compareBeforeLabel").textContent = source ? "源图" : "目标";
+  document.querySelectorAll(".compare-mode").forEach((button) => {
+    const active = button.dataset.compare === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  updateCompareSplit(state.compareSplit);
+}
+
+function initCompare(result, config) {
+  state.compareTargetUrl = result.target || "";
+  state.compareSourceUrl = result.source
+    || (config.bits ? `/api/source-preview?bits=${config.bits}` : "");
+  state.compareSplit = 50;
+  $("compareAfterImg").src = result.final || "";
+  $("compareAfterImg").alt = "最终图";
+  $("compareTargetBtn").disabled = !state.compareTargetUrl;
+  $("compareSourceBtn").disabled = !state.compareSourceUrl;
+  $("compareBlock").hidden = false;
+  setCompareMode(state.compareTargetUrl ? "target" : "source");
+}
+
 function showResult(data) {
   const result = data.result || {};
   if (!result.video) {
@@ -1699,6 +1753,7 @@ function showResult(data) {
   $("videoNote").hidden = config.pix_fmt !== "yuv444p";
   $("finalImg").src = result.final || "";
   $("comparisonImg").src = result.comparison || "";
+  initCompare(result, config);
 
   const metrics = data.metrics || {};
   const cards = [
