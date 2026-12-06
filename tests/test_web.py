@@ -15,7 +15,12 @@ try:
     import flask  # noqa: F401
 
     from allrgb.web import server as web_server
-    from allrgb.web.jobs import JobManager, WebConfig, normalize_image
+    from allrgb.web.jobs import (
+        JobManager,
+        WebConfig,
+        artifact_path,
+        normalize_image,
+    )
 
     HAVE_WEB = True
 except ModuleNotFoundError:  # pragma: no cover - web extra not installed
@@ -249,6 +254,25 @@ class WebApiTest(unittest.TestCase):
         self.assertEqual(
             self.client.get(f"/runs/{'a' * 32}/passwd").status_code, 404
         )
+
+    def test_artifact_names_and_legacy_fallback(self) -> None:
+        job_dir = Path(self.tmp.name) / "runs" / ("c" * 32)
+        out = job_dir / "out"
+        out.mkdir(parents=True)
+        (out / "obama_phase1.mp4").write_bytes(b"legacy")
+        self.assertEqual(artifact_path(job_dir, "video.mp4").name, "obama_phase1.mp4")
+        self.assertIsNone(artifact_path(job_dir, "preview.gif"))
+
+        served = self.client.get(
+            f"/runs/{'c' * 32}/video.mp4?download=1"
+        )
+        self.assertEqual(served.status_code, 200)
+        self.assertEqual(served.data, b"legacy")
+        self.assertIn("foundhidden.mp4", served.headers["Content-Disposition"])
+        served.close()
+
+        (out / "foundhidden.mp4").write_bytes(b"new")
+        self.assertEqual(artifact_path(job_dir, "video.mp4").name, "foundhidden.mp4")
 
 
 @unittest.skipUnless(HAVE_WEB, "Flask web extra is not installed")

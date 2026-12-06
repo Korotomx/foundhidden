@@ -538,10 +538,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
             emit_progress("encoding", frames=frames_written)
             encode_mp4(
-                frames_dir, cfg.out / "obama_phase1.mp4", cfg.fps,
+                frames_dir, cfg.out / "foundhidden.mp4", cfg.fps,
                 pix_fmt=cfg.pix_fmt,
             )
-            encode_gif(frames_dir, cfg.out / "obama_phase1.gif", cfg.fps)
+            encode_gif(frames_dir, cfg.out / "foundhidden.gif", cfg.fps)
         finally:
             if not cfg.keep_frames:
                 shutil.rmtree(frames_dir, ignore_errors=True)

@@ -40,14 +40,20 @@ STAGE_LABELS = {
 }
 
 ARTIFACTS = {
-    "video.mp4": ("out", "obama_phase1.mp4"),
-    "preview.gif": ("out", "obama_phase1.gif"),
+    "video.mp4": ("out", "foundhidden.mp4"),
+    "preview.gif": ("out", "foundhidden.gif"),
     "final.png": ("out", "final_target.png"),
     "comparison.png": ("out", "comparison.png"),
     "metrics.json": ("out", "metrics.json"),
     "target.png": (".", "target.png"),
     "source.png": (".", "source.png"),
     "log.txt": (".", "log.txt"),
+}
+
+# Runs created before 3.0.0 used the video source's title as the filename.
+LEGACY_ARTIFACTS = {
+    "video.mp4": ("out", "obama_phase1.mp4"),
+    "preview.gif": ("out", "obama_phase1.gif"),
 }
 
 MAX_IMAGE_PIXELS = 4096 * 4096
@@ -658,12 +664,30 @@ def _progress(job: Job, frames_done: int, frames_total: int) -> dict[str, Any]:
     return {"mode": "indeterminate", "value": 0.0}
 
 
+def artifact_path(directory: Path, name: str) -> Path | None:
+    """Resolve an artifact, falling back to the pre-3.0.0 filename."""
+    entry = ARTIFACTS.get(name)
+    if entry is None:
+        return None
+    subdir, filename = entry
+    path = directory / subdir / filename
+    if path.is_file():
+        return path
+    legacy = LEGACY_ARTIFACTS.get(name)
+    if legacy is not None:
+        subdir, filename = legacy
+        path = directory / subdir / filename
+        if path.is_file():
+            return path
+    return None
+
+
 def _result_urls(job_id: str, directory: Path) -> dict[str, str]:
     urls = {}
-    for name, (subdir, filename) in ARTIFACTS.items():
+    for name in ARTIFACTS:
         if name == "log.txt":
             continue
-        if (directory / subdir / filename).is_file():
+        if artifact_path(directory, name) is not None:
             urls[name.split(".")[0]] = _url(job_id, name)
     return urls
 
@@ -722,8 +746,9 @@ def _tail(path: Path, lines: int = 40) -> str:
 
 def _cleanup_partial(job: Job) -> None:
     shutil.rmtree(job.frames_dir, ignore_errors=True)
-    for name in ("obama_phase1.mp4", "obama_phase1.gif", "metrics.json",
-                 "final_target.png", "comparison.png"):
+    for name in ("foundhidden.mp4", "foundhidden.gif", "obama_phase1.mp4",
+                 "obama_phase1.gif", "metrics.json", "final_target.png",
+                 "comparison.png"):
         try:
             (job.out / name).unlink()
         except OSError:

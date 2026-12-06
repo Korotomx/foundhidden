@@ -23,6 +23,7 @@ from .jobs import (
     JobManager,
     WebConfig,
     _valid_job_id,
+    artifact_path,
 )
 from .presets import (
     PresetConflict,
@@ -332,9 +333,8 @@ def create_app(
     def run_file(job_id: str, name: str):
         if not _valid_job_id(job_id) or name not in ARTIFACTS:
             abort(404)
-        subdir, filename = ARTIFACTS[name]
-        path = manager.runs_dir / job_id / subdir / filename
-        if not path.is_file():
+        path = artifact_path(manager.runs_dir / job_id, name)
+        if path is None:
             abort(404)
         download = request.args.get("download") == "1"
         return send_file(
@@ -342,7 +342,7 @@ def create_app(
             conditional=True,
             max_age=0,
             as_attachment=download,
-            download_name=filename,
+            download_name=ARTIFACTS[name][1],
         )
 
     @app.errorhandler(413)

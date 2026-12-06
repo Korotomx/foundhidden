@@ -11,6 +11,9 @@ published as the Jesen / allrgb tool.
   **FoundHidden**. The internal Python package remains `allrgb`.
 - Added `foundhidden` and `foundhidden-web`; `jesen`, `jesen-web`, and `obama`
   remain as compatibility aliases.
+- Output files are now `foundhidden.mp4` / `foundhidden.gif`, and the default
+  output directory is `foundhidden_out/`. Runs made before 3.0.0 still resolve
+  their `obama_phase1.*` files in the web UI.
 - Moved the default data directory to `~/.foundhidden` and added
   `FOUNDHIDDEN_WEB_DATA` / `FOUNDHIDDEN_PROGRESS`; the old `JESEN_*` names and
   `~/.jesen-web` are still read.

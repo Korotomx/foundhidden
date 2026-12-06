@@ -6,6 +6,7 @@ __pycache__/
 build/
 dist/
 out/
+foundhidden_out/
 obama_out/
 jesen_runs/
 *.npz.tmp

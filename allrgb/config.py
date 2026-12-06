@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_CROP = (570, 0, 1210, 640)
-DEFAULT_OUT = Path("obama_out")
+DEFAULT_OUT = Path("foundhidden_out")
 
 
 @dataclass(frozen=True)

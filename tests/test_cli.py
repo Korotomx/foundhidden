@@ -112,7 +112,7 @@ class StaticPipelineTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             frames = sorted((out / "frames").glob("frame_*.png"))
             self.assertEqual(len(frames), 8)
-            for name in ("obama_phase1.mp4", "obama_phase1.gif", "final_target.png"):
+            for name in ("foundhidden.mp4", "foundhidden.gif", "final_target.png"):
                 path = out / name
                 self.assertTrue(path.exists(), f"missing {name}")
                 self.assertGreater(path.stat().st_size, 0, f"empty {name}")
@@ -147,7 +147,7 @@ class StaticPipelineTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             frames = sorted((out / "frames").glob("frame_*.png"))
             self.assertEqual(len(frames), 1)
-            self.assertTrue((out / "obama_phase1.mp4").exists())
+            self.assertTrue((out / "foundhidden.mp4").exists())
             metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
             self.assertEqual(metrics["frames"], 1)
 
@@ -274,8 +274,8 @@ class StaticPipelineTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(len(list((out / "frames").glob("frame_*.png"))), 8)
-            self.assertTrue((out / "obama_phase1.mp4").exists())
-            self.assertTrue((out / "obama_phase1.gif").exists())
+            self.assertTrue((out / "foundhidden.mp4").exists())
+            self.assertTrue((out / "foundhidden.gif").exists())
             metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
             self.assertEqual(metrics["render"], "voronoi")
             self.assertEqual(metrics["render_backend"], "kdtree")

@@ -9,7 +9,8 @@ comparison tools.
 
 - **One name:** `allrgb-foundhidden` 3.0.0, with `foundhidden` and
   `foundhidden-web` commands. The old `jesen`, `jesen-web`, and `obama` commands
-  still work.
+  still work. Outputs are now `foundhidden.mp4` and `foundhidden.gif`; older
+  runs still resolve their `obama_phase1.*` files in the web UI.
 - **Pixel observatory:** Fusion Pixel Font, a pixel starfield and Gargantua,
   a solid workbench, segmented gravity progress, and a 2× lattice.
 - **Your parameters:** all run parameters are visible and editable. Presets

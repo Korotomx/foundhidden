@@ -105,7 +105,7 @@ class OutputQualityTest(unittest.TestCase):
                 [
                     "ffprobe", "-v", "error", "-select_streams", "v:0",
                     "-show_entries", "stream=pix_fmt,r_frame_rate",
-                    "-of", "json", str(out / "obama_phase1.mp4"),
+                    "-of", "json", str(out / "foundhidden.mp4"),
                 ],
                 capture_output=True,
                 text=True,
