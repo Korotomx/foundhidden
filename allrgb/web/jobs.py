@@ -301,6 +301,7 @@ class Job:
     started_at: float = 0.0
     finished_at: float | None = None
     process: subprocess.Popen | None = None
+    thread: threading.Thread | None = None
     cancel_requested: bool = False
     progress_info: dict[str, Any] | None = None
     metrics: dict[str, Any] | None = None
@@ -380,7 +381,8 @@ class JobManager:
                 raise
             self._jobs[job_id] = job
             self._active = job
-        threading.Thread(target=self._run, args=(job,), daemon=True).start()
+            job.thread = threading.Thread(target=self._run, args=(job,), daemon=True)
+            job.thread.start()
         return job
 
     # ------------------------------------------------------------------ lookup
@@ -434,8 +436,16 @@ class JobManager:
     def shutdown(self) -> None:
         with self._lock:
             job = self._active
-        if job is not None and job.status in RUNNING_STATES:
+        if job is None:
+            return
+        if job.status in RUNNING_STATES:
             self.cancel(job.id)
+        thread = job.thread
+        if thread is not None and thread is not threading.current_thread():
+            # On Windows the child still holds log.txt until it exits, so a
+            # caller that deletes the data directory right after shutdown must
+            # wait for the worker to close it.
+            thread.join(timeout=10)
 
     # ------------------------------------------------------------------ worker
     def _run(self, job: Job) -> None:
