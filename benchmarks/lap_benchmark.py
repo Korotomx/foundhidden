@@ -19,11 +19,11 @@ to that case.  Peak RSS is ru_maxrss from resource.getrusage(RUSAGE_SELF),
 which on Linux is the maximum resident set size in KiB.
 
 Run the whole benchmark with:
-    /home/akiha/dl_env/bin/python Scripts/obama_lap_benchmark.py
+    python benchmarks/lap_benchmark.py
 
 Run only one part:
-    ... obama_lap_benchmark.py --dense-only
-    ... obama_lap_benchmark.py --sparse-only
+    python benchmarks/lap_benchmark.py --dense-only
+    python benchmarks/lap_benchmark.py --sparse-only
 """
 from __future__ import annotations
 
@@ -221,7 +221,6 @@ def build_knn_edges(
 
     for start in range(0, n, step):
         stop = min(start + step, n)
-        width = stop - start
         if orientation == "row":
             block = cost[start:stop]  # width x n, contiguous view
             idx = np.argpartition(block, kth=k - 1, axis=1)[:, :k]
@@ -623,7 +622,7 @@ def parent(args: argparse.Namespace) -> int:
     print_sparse([r for r in results if r.get("mode") == "sparse"
                   or (r.get("status") != "ok" and "sparse" in " ".join(r.get("cmd", [])))])
 
-    out = SCRIPT.with_name("obama_lap_benchmark_results.json")
+    out = SCRIPT.with_name("lap_benchmark_results.json")
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"\nJSON results: {out}")
     return 0
