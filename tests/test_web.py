@@ -167,6 +167,7 @@ class WebApiTest(unittest.TestCase):
     def test_info_and_source_preview(self) -> None:
         info = self.client.get("/api/info").get_json()
         self.assertEqual(info["token"], self.token)
+        self.assertEqual(info["version"], "3.0.0")
         preview = self.client.get("/api/source-preview?bits=12")
         self.assertEqual(preview.status_code, 200)
         self.assertEqual(preview.mimetype, "image/png")

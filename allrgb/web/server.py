@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_file
 from PIL import Image
 
+from .. import __version__
 from ..colors import make_all_colors
 from .jobs import (
     ARTIFACTS,
@@ -121,6 +122,7 @@ def create_app(
     def api_info():
         return jsonify({
             "token": app.config["JESEN_TOKEN"],
+            "version": __version__,
             "max_upload_mb": MAX_UPLOAD_MB,
             "source_preview": {
                 "12": "/api/source-preview?bits=12",
