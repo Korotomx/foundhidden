@@ -48,6 +48,23 @@ class TargetNamingTest(unittest.TestCase):
             self.assertEqual(plan["bits"], 12)
             self.assertEqual(plan["crop"], [570, 0, 1210, 640])
 
+    def test_foundhidden_name_uses_default_crop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            target = tmp / "foundhidden_target.jpg"
+            write_wide_target(target)
+            result = run_cli(
+                "--target", str(target),
+                "--bits", "12",
+                "--size", "16",
+                "--frames", "0",
+                "--dry-run",
+                "--out", str(tmp / "out"),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            plan = json.loads(result.stdout.strip())
+            self.assertEqual(plan["crop"], [570, 0, 1210, 640])
+
     def test_old_jensen_name_still_uses_default_crop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

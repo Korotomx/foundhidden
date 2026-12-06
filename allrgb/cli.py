@@ -1,4 +1,4 @@
-"""Command-line interface for the Jesen algorithm."""
+"""Command-line interface for the FoundHidden algorithm."""
 from __future__ import annotations
 
 import argparse
@@ -6,9 +6,13 @@ import hashlib
 import json
 import math
 import os
-import resource
 import shutil
 import sys
+
+try:
+    import resource
+except ImportError:  # pragma: no cover - Windows has no resource module
+    resource = None
 import tempfile
 import time
 from pathlib import Path
@@ -27,13 +31,18 @@ from .encode import encode_gif, encode_mp4
 from .render import render_frames, save_static
 
 
+def progress_path() -> str | None:
+    """Return the progress file path, preferring the FoundHidden name."""
+    return os.environ.get("FOUNDHIDDEN_PROGRESS") or os.environ.get("JESEN_PROGRESS")
+
+
 def emit_progress(stage: str, **fields) -> None:
     """Write an atomic stage marker for the web UI.
 
-    Inactive unless JESEN_PROGRESS is set, so the CLI behaves exactly as
-    before for normal command-line use.
+    Inactive unless FOUNDHIDDEN_PROGRESS or the legacy JESEN_PROGRESS is set,
+    so the CLI behaves exactly as before for normal command-line use.
     """
-    path = os.environ.get("JESEN_PROGRESS")
+    path = progress_path()
     if not path:
         return
     payload = {"stage": stage, "time": time.time(), **fields}
@@ -173,10 +182,23 @@ def cache_status(cfg: Config, key: dict, auto_path: Path) -> tuple[bool, str | N
     return reason is None, str(candidate), reason
 
 
+def peak_rss_mb() -> float:
+    """Return peak RSS in MiB, or 0 where the platform cannot report it."""
+    if resource is None:
+        return 0.0
+    value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # macOS reports bytes; Linux and the BSDs report KiB.
+    divisor = 1024 * 1024 if sys.platform == "darwin" else 1024
+    return value / divisor
+
+
 def build_parser() -> argparse.ArgumentParser:
+    prog = Path(sys.argv[0]).name
+    if prog not in {"foundhidden", "jesen", "obama"}:
+        prog = "foundhidden"
     p = argparse.ArgumentParser(
-        prog="jesen",
-        description="Jesen algorithm: turn an all-colors source into a target image.",
+        prog=prog,
+        description="FoundHidden algorithm: turn an all-colors source into a target image.",
     )
     p.add_argument("--target", type=Path, required=True, help="target image")
     p.add_argument("--source", default="auto", help="auto (all colors) or a path (ticket 02)")
@@ -261,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"invalid crop: {exc}")
 
     if crop is None and args.target.name.startswith(
-        ("jesen_meme_target", "jensen_huang_target")
+        ("foundhidden_target", "jesen_meme_target", "jensen_huang_target")
     ):
         crop = DEFAULT_CROP
     if crop is None:
@@ -563,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
         "cache_hit": cache_hit,
         "cache_path": cache_path,
         "cache_invalid_reason": cache_reason,
-        "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
+        "peak_rss_mb": round(peak_rss_mb(), 1),
         "render": cfg.render,
         "render_backend": cfg.voronoi_backend if cfg.render == "voronoi" else "square",
         "supersample": cfg.supersample,

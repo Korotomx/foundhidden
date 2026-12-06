@@ -1,4 +1,4 @@
-"""Flask server and HTTP API for the local Jesen web UI."""
+"""Flask server and HTTP API for the local FoundHidden web UI."""
 from __future__ import annotations
 
 import argparse
@@ -40,10 +40,14 @@ def create_app(
     app.config["JESEN_TOKEN"] = token or secrets.token_urlsafe(24)
     app.config["JESEN_ALLOW_LAN"] = allow_lan
 
+    explicit_data_dir = data_dir is not None
     if data_dir is None:
-        data_dir = os.environ.get("JESEN_WEB_DATA") or (Path.home() / ".jesen-web")
+        data_dir = default_data_dir()
     manager = JobManager(
-        Path(data_dir).expanduser(), repo_root=repo_root, command=command
+        Path(data_dir).expanduser(),
+        repo_root=repo_root,
+        command=command,
+        migrate_legacy=not explicit_data_dir,
     )
     app.config["JESEN_MANAGER"] = manager
     app.extensions["jesen"] = manager
@@ -198,15 +202,16 @@ def create_app(
 
 
 def default_data_dir() -> Path:
-    return Path(
-        os.environ.get("JESEN_WEB_DATA") or (Path.home() / ".jesen-web")
-    ).expanduser()
+    configured = os.environ.get("FOUNDHIDDEN_WEB_DATA") or os.environ.get(
+        "JESEN_WEB_DATA"
+    )
+    return Path(configured or (Path.home() / ".foundhidden")).expanduser()
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="jesen-web",
-        description="Local browser UI for the Jesen algorithm.",
+        prog="foundhidden-web",
+        description="Local browser UI for the FoundHidden algorithm.",
     )
     parser.add_argument("--host", default="127.0.0.1",
                         help="bind address (default: local only)")
@@ -219,14 +224,14 @@ def main(argv: list[str] | None = None) -> int:
 
     loopback = ("127.0.0.1", "localhost", "::1")
     app = create_app(
-        data_dir=args.data_dir or default_data_dir(),
+        data_dir=args.data_dir,
         allow_lan=args.host not in loopback,
     )
     manager: JobManager = app.config["JESEN_MANAGER"]
     url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}/"
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
-    print(f"Jesen web UI: {url}")
-    print(f"Job data:     {manager.data_dir}")
+    print(f"FoundHidden web UI: {url}")
+    print(f"Job data:           {manager.data_dir}")
     if args.open:
         webbrowser.open(url)
     try:
