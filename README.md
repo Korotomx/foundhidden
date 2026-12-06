@@ -83,6 +83,32 @@ with the source video's title. The assignment is cached in
 `out/assignment.npz` (or `assignment_approx.npz`). Changing physics, frame
 count, or rendering reuses it; use `--no-cache` to force a fresh solve.
 
+`python -m allrgb` runs the same CLI from a checkout or an install.
+
+## Web UI (optional)
+
+For a browser workflow instead of flags:
+
+```bash
+pip install -e '.[web]'
+jesen-web                    # http://127.0.0.1:8765
+# or: python -m allrgb.web
+jesen-web --port 9000 --data-dir ~/.jesen-web
+```
+
+Drag in a target image (and optionally a source image), crop both to a square,
+pick a preset, and watch the stages. The result page plays the MP4, shows the
+source/target/final comparison, and links MP4/GIF/PNG/JSON downloads.
+
+- Only one job runs at a time; cancel stops the whole process group, including
+  ffmpeg.
+- Job data lives in `~/.jesen-web/` and is never uploaded anywhere. Images are
+  cropped and re-encoded in the browser before they reach the server.
+- On WSL, open the printed `http://127.0.0.1:8765/` from the Windows browser.
+  Use `--host 0.0.0.0` only if you intentionally want LAN access.
+- 14-bit exact still takes about 25 minutes and 4.6 GB; the UI warns before the
+  run and surfaces the CLI's memory-guard error if it trips.
+
 ## How it works
 
 ```mermaid
@@ -158,7 +184,7 @@ distances are on a different scale, so pair it with `--lambda auto` (or
 | `--crop x0,y0,x1,y1` | Crop before resizing. |
 | `--lambda FLOAT\|auto` | Movement penalty; default 0.5. |
 | `--move-target FLOAT` | Mean squared movement target for `--lambda auto`. |
-| `--solver exact\|approx` | Default `exact`. |
+| `--solver auto\|exact\|dense\|approx` | Default `auto`; `exact` is an alias for `auto` (dense LAP). `sparse` is rejected for photo costs. |
 | `--color-space srgb\|oklab` | Default `srgb`. |
 | `--frames N`, `--fps N` | Animation length and frame rate. |
 | `--render square\|voronoi` | Cell style. |
@@ -189,6 +215,7 @@ the sRGB squared-error metric. Numbers vary with the target image and hardware.
 ```text
 .
 ├── allrgb/            # package: colors, assignment, cache, physics, render, CLI
+│   └── web/           # optional local Flask UI (static assets bundled)
 ├── benchmarks/        # dense/sparse LAP and approximate-solver benchmarks
 ├── docs/
 │   ├── spec.md        # design decisions
@@ -198,9 +225,10 @@ the sRGB squared-error metric. Numbers vary with the target image and hardware.
 ├── examples/
 │   ├── make_target.py # deterministic non-personal example target
 │   └── target.png
-├── tests/             # 46 tests
+├── tests/             # 62 tests
 ├── jesen.py           # run from a checkout without installing
 ├── obama.py           # alias for the source video's title
+├── MANIFEST.in        # bundles the web static assets in sdists
 └── pyproject.toml
 ```
 
@@ -211,9 +239,11 @@ python -m unittest discover -s tests -v
 ```
 
 The suite covers exact and approximate assignment, cache behavior, Oklab and
-λ calibration, the simulation seam, rendering/encoding options, and the CLI.
-The golden-image regression runs only on the SciPy version that captured it;
-other versions skip that one test.
+λ calibration, the simulation seam, rendering/encoding options, the CLI, the
+progress file, and the web API (a tiny real job, Range requests, cancel, and
+path checks). The golden-image regression runs only on the SciPy version that
+captured it; other versions skip that one test. Web tests skip if the `web`
+extra is not installed.
 
 ## Limitations
 

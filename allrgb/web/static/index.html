@@ -191,7 +191,7 @@
       </div>
       <div class="result-grid">
         <div class="result-video">
-          <video id="resultVideo" controls loop playsinline preload="metadata"></video>
+          <video id="resultVideo" controls autoplay muted loop playsinline preload="metadata"></video>
           <p id="videoNote" class="hint warn" hidden>当前浏览器可能不支持这个像素格式，请下载 MP4 用本地播放器观看。</p>
         </div>
         <div class="result-info">
@@ -216,9 +216,8 @@
         <h2 id="historyTitle">最近转换</h2>
         <p>结果保存在本机，不会上传到任何服务器。</p>
       </div>
-      <div class="history-grid" id="historyGrid">
-        <p class="hint" id="historyEmpty">还没有完成的任务。</p>
-      </div>
+      <div class="history-grid" id="historyGrid"></div>
+      <p class="hint" id="historyEmpty">还没有完成的任务。</p>
     </section>
   </main>
 
@@ -227,7 +226,7 @@
       <h2>裁剪为正方形</h2>
       <button type="button" class="icon-btn" id="cropClose" aria-label="关闭">✕</button>
     </div>
-    <div class="crop-stage">
+    <div class="crop-stage" id="cropStage">
       <canvas id="cropCanvas" width="560" height="560"></canvas>
       <div class="crop-grid" aria-hidden="true"></div>
     </div>

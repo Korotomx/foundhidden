@@ -32,6 +32,7 @@ def create_app(
     data_dir: Path | str | None = None,
     token: str | None = None,
     repo_root: Path | str | None = None,
+    command: list[str] | None = None,
 ) -> Flask:
     app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
@@ -39,7 +40,9 @@ def create_app(
 
     if data_dir is None:
         data_dir = os.environ.get("JESEN_WEB_DATA") or (Path.home() / ".jesen-web")
-    manager = JobManager(Path(data_dir).expanduser(), repo_root=repo_root)
+    manager = JobManager(
+        Path(data_dir).expanduser(), repo_root=repo_root, command=command
+    )
     app.config["JESEN_MANAGER"] = manager
     app.extensions["jesen"] = manager
 

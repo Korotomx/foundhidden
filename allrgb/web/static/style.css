@@ -245,6 +245,11 @@ main {
   object-fit: cover;
 }
 
+#sourcePreview,
+#finalImg {
+  image-rendering: pixelated;
+}
+
 .drop-empty {
   position: absolute;
   inset: 0;
@@ -706,7 +711,6 @@ progress:indeterminate {
   color: var(--faint);
   font-size: 0.68rem;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .metric strong {
