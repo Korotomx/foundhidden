@@ -52,6 +52,8 @@ async function init() {
   bindEvents();
   updateLambdaLabel();
   applyPreset("fast");
+  const local = $("localMeta");
+  if (local) local.textContent = `LOCAL / ${location.host}`;
   try {
     const info = await fetchJson("/api/info");
     state.token = info.token;
@@ -117,12 +119,14 @@ function bindEvents() {
       if (state.syncing) return;
       markCustom();
       updateLambdaLabel();
+      updateSpecStrip();
       updateStartState();
     });
     $(id).addEventListener("change", () => {
       if (state.syncing) return;
       markCustom();
       updateLambdaLabel();
+      updateSpecStrip();
       updateStartState();
     });
   }
@@ -379,6 +383,7 @@ function applyPreset(name) {
   });
   $("presetCurrent").hidden = true;
   updateLambdaLabel();
+  updateSpecStrip();
   if (!state.sourceBlob) setAutoSourcePreview();
   updateStartState();
 }
@@ -415,6 +420,27 @@ function readConfig() {
   };
 }
 
+function updateSpecStrip() {
+  const config = readConfig();
+  const values = [
+    `${config.bits}-bit`,
+    `${config.size} × ${config.size}`,
+    `${(config.size * config.size).toLocaleString("en-US")} colors`,
+    config.solver === "approx" ? "Sinkhorn" : "LAP",
+    config.lam === "auto" ? "λ auto" : `λ ${Number(config.lam).toFixed(2)}`,
+    config.render,
+    config.supersample > 1 ? `${config.supersample}× SS` : null,
+    `${config.frames} fr`,
+  ].filter(Boolean);
+  const colors = (config.size * config.size).toLocaleString("en-US");
+  $("taglineColors").textContent = colors;
+  $("specValues").replaceChildren(...values.map((value) => {
+    const span = document.createElement("span");
+    span.textContent = value;
+    return span;
+  }));
+}
+
 function updateStartState() {
   const busy = state.jobId !== null;
   $("startBtn").disabled = busy || !state.token || !state.targetBlob;
@@ -443,6 +469,8 @@ async function startJob() {
   if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
   form.append("config", JSON.stringify(config));
 
+  const advanced = document.querySelector("details.advanced");
+  if (advanced) advanced.open = false;
   $("startBtn").disabled = true;
   $("runHint").textContent = "正在提交任务…";
   try {
