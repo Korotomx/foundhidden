@@ -453,15 +453,31 @@ function applyPreset(name) {
   applyConfig(preset, {builtinId: name});
 }
 
+function setSelectValue(selectId, value, label) {
+  const select = $(selectId);
+  const text = String(value);
+  if (![...select.options].some((option) => option.value === text)) {
+    const option = document.createElement("option");
+    option.value = text;
+    option.textContent = label;
+    select.append(option);
+  }
+  select.value = text;
+}
+
 function applyConfig(config, {builtinId = null, userPreset = null} = {}) {
   state.syncing = true;
-  $("gridSelect").value = `${config.bits},${config.size}`;
+  setSelectValue(
+    "gridSelect",
+    `${config.bits},${config.size}`,
+    `${config.bits}-bit · ${config.size}×${config.size}`,
+  );
   $("solverSelect").value = config.solver;
   const lam = config.lam === "auto" ? 0.5 : Number(config.lam);
   $("lambdaRange").value = String(Number.isFinite(lam) ? lam : 0.5);
   $("lambdaAuto").checked = config.lam === "auto";
   $("framesInput").value = String(config.frames);
-  $("fpsSelect").value = String(config.fps);
+  setSelectValue("fpsSelect", config.fps, `${config.fps} fps`);
   $("renderSelect").value = config.render;
   $("supersampleSelect").value = String(config.supersample);
   $("colorSpaceSelect").value = config.color_space;
@@ -526,6 +542,7 @@ async function loadPresets({applyDefault = true} = {}) {
     const data = await fetchJson("/api/presets");
     state.presets = Array.isArray(data.presets) ? data.presets : [];
     state.defaultPresetId = data.default || null;
+    if (data.error) notify(`方案库：${data.error}`);
     renderPresetList();
     if (applyDefault && !state.settingsTouched && state.defaultPresetId) {
       const preset = state.presets.find((item) => item.id === state.defaultPresetId);
@@ -1811,7 +1828,7 @@ function renderJob(data) {
   $("progressPanel").hidden = false;
   $("stageLabel").textContent = data.stage_label || data.status;
   $("elapsedLabel").textContent = formatDuration(data.elapsed_s);
-  $("statusLine").textContent = `${data.stage_label || data.status}，已用 ${formatDuration(data.elapsed_s)}`;
+  $("statusLine").textContent = data.stage_label || data.status;
 
   const progress = data.progress || {};
   if (progress.mode === "determinate") {
@@ -2042,7 +2059,10 @@ function showResult(data) {
     return link;
   }));
 
-  $("resultPanel").scrollIntoView({behavior: "smooth", block: "start"});
+  $("resultPanel").scrollIntoView({
+    behavior: particleMotion.matches ? "auto" : "smooth",
+    block: "start",
+  });
 }
 
 // ----------------------------------------------------------------- history

@@ -20,6 +20,7 @@ dependencies = [
 gpu = ["cupy-cuda12x"]
 web = ["flask>=3.1"]
 dev = ["ruff>=0.8", "build>=1.2"]
+e2e = ["playwright>=1.50"]
 
 [project.scripts]
 foundhidden = "allrgb.cli:entry"

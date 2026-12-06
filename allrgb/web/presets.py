@@ -97,25 +97,59 @@ class PresetStore:
     def __init__(self, data_dir: Path | str) -> None:
         self.data_dir = Path(data_dir).expanduser()
         self.path = self.data_dir / PRESET_FILE
+        self.load_error: str | None = None
         self._lock = threading.RLock()
         self._data = self._read()
 
+    @staticmethod
+    def _empty() -> dict[str, Any]:
+        return {"version": 1, "default": None, "presets": []}
+
+    def _quarantine(self, reason: str) -> None:
+        backup = self.path.with_name(f"{self.path.name}.corrupt-{time.time_ns()}")
+        try:
+            os.replace(self.path, backup)
+            self.load_error = f"{reason}; moved to {backup.name}"
+        except OSError as exc:
+            self.load_error = f"{reason}; could not move the file: {exc}"
+
     def _read(self) -> dict[str, Any]:
         if not self.path.is_file():
-            return {"version": 1, "default": None, "presets": []}
+            return self._empty()
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return {"version": 1, "default": None, "presets": []}
-        if not isinstance(data, dict):
-            return {"version": 1, "default": None, "presets": []}
-        presets = data.get("presets")
-        if not isinstance(presets, list):
-            presets = []
+        except (OSError, json.JSONDecodeError) as exc:
+            self._quarantine(f"cannot read {PRESET_FILE}: {exc}")
+            return self._empty()
+        if not isinstance(data, dict) or not isinstance(data.get("presets", []), list):
+            self._quarantine("preset file has an invalid structure")
+            return self._empty()
+
+        cleaned: list[dict[str, Any]] = []
+        skipped = 0
+        for item in data.get("presets", []):
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("id"), str)
+                or not isinstance(item.get("name"), str)
+                or not isinstance(item.get("config"), dict)
+            ):
+                skipped += 1
+                continue
+            try:
+                config = WebConfig.from_payload(item["config"]).to_dict()
+            except ConfigError:
+                skipped += 1
+                continue
+            cleaned.append({**item, "config": config})
+        if skipped:
+            self.load_error = (
+                f"ignored {skipped} invalid preset entry(ies) in {PRESET_FILE}"
+            )
         return {
             "version": 1,
             "default": data.get("default"),
-            "presets": [item for item in presets if isinstance(item, dict)],
+            "presets": cleaned,
         }
 
     def _write(self, data: dict[str, Any] | None = None) -> None:
@@ -174,7 +208,13 @@ class PresetStore:
                 entry["builtin"] = False
                 entry["default"] = item.get("id") == default
                 users.append(entry)
-            return {"presets": builtins + users, "default": default}
+            payload: dict[str, Any] = {
+                "presets": builtins + users,
+                "default": default,
+            }
+            if self.load_error:
+                payload["error"] = self.load_error
+            return payload
 
     def create(self, name: Any, config: Any) -> dict[str, Any]:
         cleaned = _clean_name(name)

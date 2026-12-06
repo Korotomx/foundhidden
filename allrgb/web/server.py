@@ -389,6 +389,12 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     print(f"FoundHidden web UI: {url}")
     print(f"Job data:           {manager.data_dir}")
+    migration = getattr(manager, "migration", None)
+    if migration:
+        if migration.get("copied_runs"):
+            print(f"Migrated {migration['copied_runs']} old run(s) from {migration['legacy']}")
+        for error in migration.get("errors", []):
+            print(f"Migration warning: {error}")
     if args.open:
         webbrowser.open(url)
     try:

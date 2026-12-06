@@ -127,6 +127,34 @@ class MigrationTest(unittest.TestCase):
             self.assertTrue(second.get("skipped"))
             self.assertEqual(second["copied_runs"], 0)
 
+    def test_partial_copy_is_not_marked_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = root / "old"
+            new = root / "new"
+            run = old / "runs" / "abc"
+            run.mkdir(parents=True)
+            (run / "meta.json").write_text("{}", encoding="utf-8")
+
+            def half_copy(source: Path, target: Path) -> None:
+                Path(target).mkdir(parents=True, exist_ok=True)
+                (Path(target) / "partial").write_text("x", encoding="utf-8")
+                raise OSError("disk full")
+
+            with mock.patch(
+                "allrgb.web.jobs.shutil.copytree", side_effect=half_copy
+            ):
+                report = migrate_legacy_runs(new, old)
+            self.assertTrue(report["errors"])
+            self.assertFalse((new / "runs" / "abc").exists())
+            self.assertFalse((new / "migration.json").exists())
+
+            repaired = migrate_legacy_runs(new, old)
+            self.assertEqual(repaired["errors"], [])
+            self.assertEqual(repaired["copied_runs"], 1)
+            self.assertTrue((new / "runs" / "abc" / "meta.json").is_file())
+            self.assertTrue((new / "migration.json").is_file())
+
     def test_existing_run_is_never_overwritten(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

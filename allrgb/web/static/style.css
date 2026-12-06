@@ -139,6 +139,20 @@ main canvas {
   pointer-events: auto;
 }
 
+/* Keep result numbers and error text selectable even though the page
+   background remains draggable. */
+main .result-info,
+main #errorLog,
+main .config-summary,
+main .preview-metrics,
+main #progressDetail,
+main #runHint,
+main .hint,
+main .result-section .section-head p {
+  pointer-events: auto;
+  user-select: text;
+}
+
 h1,
 h2,
 p,
@@ -2009,7 +2023,11 @@ progress:indeterminate {
 }
 
 .compare-range:focus-visible {
-  opacity: 0.01;
+  opacity: 0;
+  outline: none;
+}
+
+.compare-stage:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: -4px;
 }

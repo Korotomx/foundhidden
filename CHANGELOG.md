@@ -37,6 +37,8 @@ published as the Jesen / allrgb tool.
 - `foundhidden_target*` as an alias for the default-crop target filename.
 - Bundled Fusion Pixel Font (OFL-1.1) subsets and upstream license notices.
 - `CHANGELOG.md`, GitHub Issue templates, and release notes for 3.0.0.
+- A Playwright browser smoke test and CI job covering upload → crop → preview →
+  preset → run → compare → history.
 
 ### Migration
 

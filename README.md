@@ -279,7 +279,7 @@ the sRGB squared-error metric. Numbers vary with the target image and hardware.
 │   ├── make_target.py # deterministic non-personal example target
 │   └── target.png
 ├── scripts/           # pre-commit checks, distribution checker
-├── tests/             # 96 tests
+├── tests/             # 99 tests
 ├── CHANGELOG.md
 ├── jesen.py           # compatibility wrapper; use foundhidden instead
 ├── obama.py           # compatibility alias for the source video's title
@@ -299,7 +299,8 @@ progress file, the web API (a tiny real job, Range requests, cancel, and path
 checks), the preset library and import/export, previews/tradeoff points, and
 the brand/migration compatibility layer. The golden-image regression runs only
 on the SciPy version that captured it; other versions skip that one test. Web
-tests skip if the `web` extra is not installed.
+tests skip if the `web` extra is not installed. `scripts/e2e_smoke.py` exercises
+the browser path (upload → crop → preview → preset → run → compare → history).
 
 ## Development
 
@@ -309,6 +310,11 @@ python -m unittest discover -s tests -v
 ruff check allrgb tests scripts
 python -m build
 python scripts/check_dist.py dist
+
+# optional browser smoke (Chromium required)
+pip install -e '.[web,e2e]'
+playwright install chromium
+python scripts/e2e_smoke.py
 ```
 
 The package job in CI installs the built wheel into a clean virtual environment,

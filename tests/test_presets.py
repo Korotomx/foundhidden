@@ -84,6 +84,39 @@ class PresetStoreTest(unittest.TestCase):
         with self.assertRaises(ConfigError):
             self.store.create("bad", dict(CONFIG, bits=13))
 
+    def test_corrupt_file_is_quarantined(self) -> None:
+        path = Path(self.tmp.name) / "presets.json"
+        path.write_text("{not json", encoding="utf-8")
+        store = PresetStore(self.tmp.name)
+        self.assertIsNotNone(store.load_error)
+        self.assertFalse(path.exists())
+        backups = list(Path(self.tmp.name).glob("presets.json.corrupt-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(len(store.list_all()["presets"]), 3)
+
+        store.create("恢复后的方案", CONFIG)
+        self.assertTrue(path.is_file())
+        self.assertTrue(backups[0].is_file())
+
+    def test_invalid_entries_are_ignored(self) -> None:
+        data = {
+            "version": 1,
+            "default": None,
+            "presets": [
+                {"id": "ok", "name": "可用方案", "config": CONFIG},
+                {"id": "missing-name", "config": CONFIG},
+                {"id": "bad-config", "name": "坏配置", "config": {"bits": 13}},
+            ],
+        }
+        (Path(self.tmp.name) / "presets.json").write_text(
+            json.dumps(data), encoding="utf-8"
+        )
+        store = PresetStore(self.tmp.name)
+        self.assertIn("ignored 2", store.load_error or "")
+        names = [item["name"] for item in store.list_all()["presets"]]
+        self.assertIn("可用方案", names)
+        self.assertNotIn("坏配置", names)
+
     def test_store_file_is_valid_json(self) -> None:
         self.store.create("我的方案", CONFIG)
         path = Path(self.tmp.name) / "presets.json"

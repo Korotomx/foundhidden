@@ -101,11 +101,15 @@ def migrate_legacy_runs(
             if target.exists():
                 report["skipped_runs"] += 1
                 continue
+            temporary = target.with_name(target.name + ".migrating")
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(source, target)
+                shutil.rmtree(temporary, ignore_errors=True)
+                shutil.copytree(source, temporary)
+                os.replace(temporary, target)
                 report["copied_runs"] += 1
             except OSError as exc:
+                shutil.rmtree(temporary, ignore_errors=True)
                 report["errors"].append(f"{source.name}: {exc}")
 
     if not report["errors"]:
