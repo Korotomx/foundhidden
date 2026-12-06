@@ -4,4 +4,6 @@ __pycache__/
 .venv/
 out/
 obama_out/
+jesen_runs/
 *.npz.tmp
+*.log
