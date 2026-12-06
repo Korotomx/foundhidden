@@ -120,6 +120,22 @@
             <div class="tradeoff-chips" id="tradeoffChips"></div>
             <p class="preview-note">横轴平均位移，纵轴 RMSE；点击点或标签切换 λ。</p>
           </div>
+          <div class="particle">
+            <div class="particle-head">
+              <span class="particle-title">粒子预演</span>
+              <div class="particle-actions">
+                <button type="button" class="scene-btn" id="particlePlay" disabled>播放</button>
+                <button type="button" class="scene-btn" id="particleReset" disabled>重置</button>
+              </div>
+            </div>
+            <div class="particle-body">
+              <canvas id="particleCanvas" width="256" height="256" role="img" aria-label="32×32 预览粒子的弹簧与排斥预演"></canvas>
+              <div class="particle-copy">
+                <p>弹簧把每个颜色拉向目标位置；只在粒子重叠时排斥，所以最终会停住。</p>
+                <p class="particle-state" id="particleState" aria-live="polite">等待预览</p>
+              </div>
+            </div>
+          </div>
           <p class="preview-note">预览是 32×32 的缩略实验，不等于最终成片。</p>
         </section>
       </section>

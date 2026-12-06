@@ -862,6 +862,68 @@ main {
   cursor: not-allowed;
 }
 
+.particle {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.particle-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.particle-title {
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  letter-spacing: 0.06em;
+}
+
+.particle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+#particleCanvas {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--line);
+  background: #020304;
+  image-rendering: pixelated;
+}
+
+.particle-body {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.particle-copy p {
+  color: var(--faint);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+}
+
+.particle-state {
+  margin-top: var(--space-2);
+  color: var(--cyan);
+}
+
+@media (max-width: 720px) {
+  .particle-body {
+    grid-template-columns: 1fr;
+  }
+}
+
 .plate-join {
   position: relative;
   align-self: stretch;

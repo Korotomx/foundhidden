@@ -20,6 +20,7 @@ const PRESETS = {
 const PRESET_LABELS = {fast: "速览", hd: "成片", max: "精算"};
 
 const TERMINAL = new Set(["done", "error", "cancelled", "interrupted"]);
+const particleMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const state = {
   token: null,
@@ -46,6 +47,18 @@ const state = {
   tradeoffController: null,
   tradeoffData: null,
   tradeoffSignature: null,
+  particleData: null,
+  particlePositions: null,
+  particleVelocities: null,
+  particleGoals: null,
+  particleColorStyles: null,
+  particleRaf: 0,
+  particlePlaying: false,
+  particleFinished: false,
+  particleLast: 0,
+  particleElapsed: 0,
+  particleReduced: particleMotion.matches,
+  particleWasPlaying: false,
   syncing: false,
 };
 
@@ -135,6 +148,16 @@ function bindEvents() {
   $("exportPresetBtn").addEventListener("click", exportPresets);
   $("tradeoffChart").addEventListener("click", onTradeoffChartClick);
   $("tradeoffChart").addEventListener("keydown", onTradeoffChartKeydown);
+  $("particlePlay").addEventListener("click", toggleParticle);
+  $("particleReset").addEventListener("click", () => {
+    resetParticle({autoplay: !state.particleReduced});
+  });
+  if (particleMotion.addEventListener) {
+    particleMotion.addEventListener("change", onParticleMotionChange);
+  } else if (particleMotion.addListener) {
+    particleMotion.addListener(onParticleMotionChange);
+  }
+  document.addEventListener("visibilitychange", onParticleVisibility);
   $("importPresetBtn").addEventListener("click", () => $("presetImportInput").click());
   $("presetImportInput").addEventListener("change", () => {
     const input = $("presetImportInput");
@@ -894,6 +917,7 @@ function clearPreview() {
   $("previewEmpty").hidden = false;
   $("previewMetrics").replaceChildren();
   setPreviewStatus("等待目标图");
+  clearParticle();
 }
 
 function schedulePreview(delay = 250) {
@@ -949,6 +973,7 @@ async function runPreview() {
     item.className = "hint warn";
     item.textContent = error.message;
     $("previewMetrics").replaceChildren(item);
+    clearParticle();
   } finally {
     if (state.previewController === controller) state.previewController = null;
   }
@@ -982,6 +1007,7 @@ function renderPreview(data) {
   }));
   const timing = Number(data.elapsed_ms).toFixed(0);
   setPreviewStatus(data.cached ? "缓存" : `完成 · ${timing} ms`);
+  setParticleData(data);
 }
 
 function setTradeoffStatus(text, kind = "") {
@@ -1219,6 +1245,260 @@ function renderTradeoff(data) {
 
   const timing = Number(data.elapsed_ms).toFixed(0);
   setTradeoffStatus(data.cached ? "缓存" : `${data.points.length} 点 · ${timing} ms`);
+}
+
+function particleContext() {
+  const canvas = $("particleCanvas");
+  const context = canvas.getContext("2d");
+  if (context) context.imageSmoothingEnabled = false;
+  return context;
+}
+
+function setParticleState(text) {
+  $("particleState").textContent = text;
+}
+
+function setParticleButtons() {
+  const play = $("particlePlay");
+  const reset = $("particleReset");
+  const hasData = Boolean(state.particleData);
+  play.disabled = !hasData || state.particleReduced;
+  reset.disabled = !hasData;
+  if (!hasData) play.textContent = "播放";
+  else if (state.particleReduced) play.textContent = "静态";
+  else if (state.particlePlaying) play.textContent = "暂停";
+  else if (state.particleFinished) play.textContent = "重播";
+  else play.textContent = "播放";
+}
+
+function clearParticle() {
+  stopParticle();
+  state.particleData = null;
+  state.particlePositions = null;
+  state.particleVelocities = null;
+  state.particleGoals = null;
+  state.particleColorStyles = null;
+  state.particleFinished = false;
+  const context = particleContext();
+  if (context) {
+    context.fillStyle = "#020304";
+    context.fillRect(0, 0, 256, 256);
+  }
+  setParticleState("等待预览");
+  setParticleButtons();
+}
+
+function setParticleData(data) {
+  if (
+    !data
+    || !Array.isArray(data.source_positions)
+    || !Array.isArray(data.goal_positions)
+    || !Array.isArray(data.colors)
+    || data.source_positions.length !== data.colors.length
+    || data.goal_positions.length !== data.colors.length
+  ) {
+    clearParticle();
+    return;
+  }
+  const count = data.colors.length;
+  state.particleData = data;
+  state.particlePositions = new Float32Array(count * 2);
+  state.particleVelocities = new Float32Array(count * 2);
+  state.particleGoals = new Float32Array(count * 2);
+  state.particleColorStyles = data.colors.map(
+    ([red, green, blue]) => `rgb(${red}, ${green}, ${blue})`
+  );
+  for (let index = 0; index < count; index += 1) {
+    state.particlePositions[index * 2] = Number(data.source_positions[index][0]);
+    state.particlePositions[index * 2 + 1] = Number(data.source_positions[index][1]);
+    state.particleGoals[index * 2] = Number(data.goal_positions[index][0]);
+    state.particleGoals[index * 2 + 1] = Number(data.goal_positions[index][1]);
+  }
+  state.particleReduced = particleMotion.matches;
+  resetParticle({autoplay: !state.particleReduced});
+}
+
+function resetParticle({autoplay = true} = {}) {
+  stopParticle();
+  if (!state.particleData) {
+    setParticleButtons();
+    return;
+  }
+  state.particlePositions.set(state.particleData.source_positions.flat());
+  state.particleVelocities.fill(0);
+  state.particleFinished = false;
+  state.particleElapsed = 0;
+  drawParticle();
+  setParticleState(state.particleReduced ? "减少动效：显示起点" : "已重置");
+  setParticleButtons();
+  if (autoplay && !state.particleReduced) startParticle();
+}
+
+function startParticle() {
+  if (!state.particleData || state.particleReduced) {
+    setParticleButtons();
+    return;
+  }
+  if (state.particleFinished) resetParticle({autoplay: false});
+  if (state.particlePlaying) return;
+  state.particlePlaying = true;
+  state.particleFinished = false;
+  state.particleLast = 0;
+  state.particleElapsed = 0;
+  state.particleRaf = requestAnimationFrame(particleFrame);
+  setParticleState("播放中");
+  setParticleButtons();
+}
+
+function stopParticle() {
+  if (state.particleRaf) cancelAnimationFrame(state.particleRaf);
+  state.particleRaf = 0;
+  state.particlePlaying = false;
+  setParticleButtons();
+}
+
+function toggleParticle() {
+  if (state.particlePlaying) {
+    stopParticle();
+    setParticleState("已暂停");
+  } else {
+    startParticle();
+  }
+}
+
+function particleEnergy() {
+  if (!state.particlePositions || !state.particleGoals) return 0;
+  let total = 0;
+  for (let index = 0; index < state.particlePositions.length; index += 2) {
+    const dx = state.particleGoals[index] - state.particlePositions[index];
+    const dy = state.particleGoals[index + 1] - state.particlePositions[index + 1];
+    total += dx * dx + dy * dy;
+  }
+  return total / Math.max(1, state.particlePositions.length / 2);
+}
+
+function stepParticle(dt) {
+  if (!state.particlePositions || !state.particleGoals) return;
+  const count = state.particlePositions.length / 2;
+  const positions = state.particlePositions;
+  const velocities = state.particleVelocities;
+  const goals = state.particleGoals;
+  const k = 40;
+  const damping = 10;
+  const radius = 0.05;
+  const radius2 = radius * radius;
+  const repel = 0.4;
+  const substeps = 2;
+  const h = dt / substeps;
+
+  for (let step = 0; step < substeps; step += 1) {
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * 2;
+      const ax = (goals[offset] - positions[offset]) * k
+        - velocities[offset] * damping;
+      const ay = (goals[offset + 1] - positions[offset + 1]) * k
+        - velocities[offset + 1] * damping;
+      velocities[offset] += ax * h;
+      velocities[offset + 1] += ay * h;
+      positions[offset] += velocities[offset] * h;
+      positions[offset + 1] += velocities[offset + 1] * h;
+    }
+
+    for (let left = 0; left < count; left += 1) {
+      const lo = left * 2;
+      for (let right = left + 1; right < count; right += 1) {
+        const ro = right * 2;
+        const dx = positions[ro] - positions[lo];
+        const dy = positions[ro + 1] - positions[lo + 1];
+        const distance2 = dx * dx + dy * dy;
+        if (distance2 >= radius2 || distance2 < 1e-10) continue;
+        const distance = Math.sqrt(distance2);
+        const strength = ((radius - distance) / radius) * repel * h;
+        const fx = (dx / distance) * strength;
+        const fy = (dy / distance) * strength;
+        velocities[lo] -= fx;
+        velocities[lo + 1] -= fy;
+        velocities[ro] += fx;
+        velocities[ro + 1] += fy;
+      }
+    }
+
+    for (let index = 0; index < positions.length; index += 1) {
+      positions[index] = Math.max(0, Math.min(1, positions[index]));
+    }
+  }
+}
+
+function drawParticle() {
+  const context = particleContext();
+  if (!context) return;
+  context.fillStyle = "#020304";
+  context.fillRect(0, 0, 256, 256);
+  if (!state.particlePositions || !state.particleGoals) return;
+  const pad = 8;
+  const area = 240;
+  const count = state.particlePositions.length / 2;
+  context.fillStyle = "rgba(109, 120, 111, 0.18)";
+  for (let index = 0; index < count; index += 1) {
+    const x = pad + state.particleGoals[index * 2] * area;
+    const y = pad + state.particleGoals[index * 2 + 1] * area;
+    context.fillRect(Math.round(x), Math.round(y), 1, 1);
+  }
+  for (let index = 0; index < count; index += 1) {
+    const x = pad + state.particlePositions[index * 2] * area;
+    const y = pad + state.particlePositions[index * 2 + 1] * area;
+    context.fillStyle = state.particleColorStyles[index];
+    context.fillRect(Math.round(x) - 2, Math.round(y) - 2, 5, 5);
+  }
+}
+
+function particleFrame(now) {
+  if (!state.particlePlaying) return;
+  if (!state.particleLast) state.particleLast = now;
+  const elapsed = (now - state.particleLast) / 1000;
+  if (elapsed < 1 / 30) {
+    state.particleRaf = requestAnimationFrame(particleFrame);
+    return;
+  }
+  const dt = Math.min(0.05, elapsed);
+  state.particleLast = now;
+  state.particleElapsed += dt;
+  stepParticle(dt);
+  drawParticle();
+  if (state.particleElapsed > 5.5 || particleEnergy() < 4e-6) {
+    state.particlePlaying = false;
+    state.particleFinished = true;
+    state.particleRaf = 0;
+    setParticleState("已静止");
+    setParticleButtons();
+    return;
+  }
+  state.particleRaf = requestAnimationFrame(particleFrame);
+}
+
+function onParticleMotionChange(event) {
+  state.particleReduced = event.matches;
+  if (state.particleReduced) {
+    stopParticle();
+    drawParticle();
+    setParticleState("减少动效：显示起点");
+  } else {
+    setParticleState("可以播放");
+  }
+  setParticleButtons();
+}
+
+function onParticleVisibility() {
+  if (document.hidden) {
+    state.particleWasPlaying = state.particlePlaying;
+    if (state.particlePlaying) {
+      stopParticle();
+      setParticleState("已暂停（标签页隐藏）");
+    }
+  } else if (state.particleWasPlaying) {
+    state.particleWasPlaying = false;
+    startParticle();
+  }
 }
 
 function updateStartState() {
