@@ -105,6 +105,40 @@ class PreviewApiTest(unittest.TestCase):
         self.assertFalse(second["cached"])
         self.assertNotEqual(first["lambda"], second["lambda"])
 
+    def post_tradeoff(self, config: dict | None = None, token: bool = True):
+        data = {
+            "target": (io.BytesIO(make_png()), "target.png"),
+            "config": json.dumps(config or CONFIG),
+        }
+        headers = {"X-Jesen-Token": self.token} if token else {}
+        return self.client.post(
+            "/api/preview/tradeoff", data=data, headers=headers,
+            content_type="multipart/form-data",
+        )
+
+    def test_tradeoff_points_and_cache(self) -> None:
+        first = self.post_tradeoff()
+        self.assertEqual(first.status_code, 200, first.get_json())
+        payload = first.get_json()
+        self.assertGreaterEqual(len(payload["points"]), 5)
+        self.assertLessEqual(len(payload["points"]), 6)
+        self.assertEqual(payload["current_mode"], "manual")
+        self.assertIn(payload["sampled_with"], ("approx", "exact"))
+        for point in payload["points"]:
+            self.assertIn("lambda", point)
+            self.assertFalse(point["failed"])
+            self.assertIn("movement", point)
+            self.assertIn("rmse", point)
+        self.assertFalse(payload["cached"])
+
+        second = self.post_tradeoff().get_json()
+        self.assertTrue(second["cached"])
+        self.assertEqual(second["elapsed_ms"], 0.0)
+        self.assertGreater(second["compute_ms"], 0)
+
+    def test_tradeoff_rejects_tokenless_request(self) -> None:
+        self.assertEqual(self.post_tradeoff(token=False).status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

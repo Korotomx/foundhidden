@@ -42,6 +42,10 @@ const state = {
   previewTimer: null,
   previewController: null,
   previewData: null,
+  tradeoffTimer: null,
+  tradeoffController: null,
+  tradeoffData: null,
+  tradeoffSignature: null,
   syncing: false,
 };
 
@@ -72,6 +76,7 @@ async function init() {
     setAutoSourcePreview();
     updateStartState();
     schedulePreview();
+    scheduleTradeoff();
     await loadPresets();
   } catch (error) {
     $("runHint").textContent = "本地服务未连接，请确认 foundhidden-web 正在运行。";
@@ -128,6 +133,8 @@ function bindEvents() {
   });
   $("savePresetBtn").addEventListener("click", () => openPresetDialog("save"));
   $("exportPresetBtn").addEventListener("click", exportPresets);
+  $("tradeoffChart").addEventListener("click", onTradeoffChartClick);
+  $("tradeoffChart").addEventListener("keydown", onTradeoffChartKeydown);
   $("importPresetBtn").addEventListener("click", () => $("presetImportInput").click());
   $("presetImportInput").addEventListener("change", () => {
     const input = $("presetImportInput");
@@ -364,12 +371,14 @@ function setSource(blob, label) {
   $("sourceNote").textContent = `${label} · 使用图片自身颜色（允许重复）`;
   updateStartState();
   schedulePreview();
+  scheduleTradeoff();
 }
 
 function resetSource() {
   setAutoSourcePreview();
   updateStartState();
   schedulePreview();
+  scheduleTradeoff();
 }
 
 function setTarget(blob, label) {
@@ -383,6 +392,7 @@ function setTarget(blob, label) {
   $("targetNote").textContent = `${label} · 已裁为正方形`;
   updateStartState();
   schedulePreview();
+  scheduleTradeoff();
 }
 
 // ---------------------------------------------------------------- settings
@@ -456,6 +466,7 @@ function refreshSettings() {
   updateConfigSummary();
   updateStartState();
   schedulePreview();
+  scheduleTradeoff();
 }
 
 // ------------------------------------------------------------ preset library
@@ -971,6 +982,243 @@ function renderPreview(data) {
   }));
   const timing = Number(data.elapsed_ms).toFixed(0);
   setPreviewStatus(data.cached ? "缓存" : `完成 · ${timing} ms`);
+}
+
+function setTradeoffStatus(text, kind = "") {
+  const status = $("tradeoffStatus");
+  status.textContent = text;
+  status.classList.toggle("busy", kind === "busy");
+  status.classList.toggle("error", kind === "error");
+}
+
+function tradeoffSignature() {
+  const config = readConfig();
+  return [
+    state.targetUrl || "",
+    state.sourceUrl || "",
+    config.bits,
+    config.solver,
+    config.lam,
+    config.color_space,
+  ].join("|");
+}
+
+function clearTradeoff() {
+  if (state.tradeoffTimer) {
+    clearTimeout(state.tradeoffTimer);
+    state.tradeoffTimer = null;
+  }
+  if (state.tradeoffController) {
+    state.tradeoffController.abort();
+    state.tradeoffController = null;
+  }
+  state.tradeoffData = null;
+  state.tradeoffSignature = null;
+  $("tradeoffChart").replaceChildren();
+  $("tradeoffChips").replaceChildren();
+  setTradeoffStatus("等待目标图");
+}
+
+function scheduleTradeoff(delay = 450) {
+  if (state.tradeoffTimer) {
+    clearTimeout(state.tradeoffTimer);
+    state.tradeoffTimer = null;
+  }
+  if (state.tradeoffController) {
+    state.tradeoffController.abort();
+    state.tradeoffController = null;
+  }
+  if (!state.targetBlob || !state.token) {
+    clearTradeoff();
+    return;
+  }
+  const error = validateConfig(readConfig());
+  if (error) {
+    clearTradeoff();
+    setTradeoffStatus("参数错误", "error");
+    return;
+  }
+  const signature = tradeoffSignature();
+  if (signature === state.tradeoffSignature && state.tradeoffData) {
+    return;
+  }
+  state.tradeoffSignature = signature;
+  setTradeoffStatus("等待参数…");
+  state.tradeoffTimer = setTimeout(() => runTradeoff(signature), delay);
+}
+
+async function runTradeoff(signature) {
+  state.tradeoffTimer = null;
+  if (signature !== state.tradeoffSignature || !state.targetBlob || !state.token) {
+    return;
+  }
+  const controller = new AbortController();
+  state.tradeoffController = controller;
+  const form = new FormData();
+  form.append("target", state.targetBlob, "target.png");
+  if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
+  form.append("config", JSON.stringify(readConfig()));
+  setTradeoffStatus("计算中…", "busy");
+  try {
+    const data = await fetchJson("/api/preview/tradeoff", {
+      method: "POST",
+      headers: {"X-Jesen-Token": state.token},
+      body: form,
+      signal: controller.signal,
+    });
+    if (state.tradeoffController !== controller || signature !== state.tradeoffSignature) {
+      return;
+    }
+    state.tradeoffData = data;
+    renderTradeoff(data);
+  } catch (error) {
+    if (controller.signal.aborted || state.tradeoffController !== controller) return;
+    setTradeoffStatus("曲线不可用", "error");
+  } finally {
+    if (state.tradeoffController === controller) state.tradeoffController = null;
+  }
+}
+
+function tradeoffNumber(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return number >= 100 ? number.toFixed(0) : number.toFixed(2);
+}
+
+function tradeoffLambda(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return number.toFixed(2).replace(/\.?0+$/, "");
+}
+
+function setLambdaFromCurve(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return;
+  const range = $("lambdaRange");
+  const low = Number(range.min);
+  const high = Number(range.max);
+  $("lambdaAuto").checked = false;
+  range.value = String(Math.min(high, Math.max(low, number)));
+  state.settingsTouched = true;
+  markCustom();
+  refreshSettings();
+}
+
+function onTradeoffChartClick(event) {
+  const group = event.target.closest("g[data-lambda]");
+  if (!group) return;
+  setLambdaFromCurve(group.dataset.lambda);
+}
+
+function onTradeoffChartKeydown(event) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const group = event.target.closest("g[data-lambda]");
+  if (!group) return;
+  event.preventDefault();
+  setLambdaFromCurve(group.dataset.lambda);
+}
+
+function renderTradeoff(data) {
+  const chart = $("tradeoffChart");
+  const namespace = "http://www.w3.org/2000/svg";
+  chart.replaceChildren();
+  const valid = data.points.filter(
+    (point) => !point.failed
+      && Number.isFinite(Number(point.movement))
+      && Number.isFinite(Number(point.rmse))
+  );
+  if (!valid.length) {
+    setTradeoffStatus("没有可用点", "error");
+    $("tradeoffChips").replaceChildren();
+    return;
+  }
+
+  const movements = valid.map((point) => Number(point.movement));
+  const errors = valid.map((point) => Number(point.rmse));
+  let minX = Math.min(...movements);
+  let maxX = Math.max(...movements);
+  let minY = Math.min(...errors);
+  let maxY = Math.max(...errors);
+  const padX = Math.max((maxX - minX) * 0.08, 0.01);
+  const padY = Math.max((maxY - minY) * 0.08, 1);
+  minX -= padX;
+  maxX += padX;
+  minY -= padY;
+  maxY += padY;
+
+  const left = 38;
+  const right = 306;
+  const top = 14;
+  const bottom = 134;
+  const sx = (value) => left + ((value - minX) / (maxX - minX)) * (right - left);
+  const sy = (value) => bottom - ((value - minY) / (maxY - minY)) * (bottom - top);
+
+  const add = (tag, attributes, text) => {
+    const node = document.createElementNS(namespace, tag);
+    for (const [key, value] of Object.entries(attributes)) {
+      node.setAttribute(key, String(value));
+    }
+    if (text !== undefined) node.textContent = text;
+    chart.append(node);
+    return node;
+  };
+
+  add("line", {x1: left, y1: bottom, x2: right, y2: bottom, class: "tradeoff-axis"});
+  add("line", {x1: left, y1: top, x2: left, y2: bottom, class: "tradeoff-axis"});
+  add("text", {x: right, y: 150, "text-anchor": "end", class: "tradeoff-label"}, "平均位移 →");
+  add("text", {x: 4, y: top + 4, class: "tradeoff-label"}, "RMSE");
+
+  const sorted = [...valid].sort(
+    (a, b) => Number(a.movement) - Number(b.movement)
+  );
+  add("polyline", {
+    points: sorted.map((point) => `${sx(Number(point.movement))},${sy(Number(point.rmse))}`).join(" "),
+    class: "tradeoff-line",
+  });
+
+  for (const point of valid) {
+    const isCurrent = Math.abs(Number(point.lambda) - Number(data.current_lambda)) < 1e-6;
+    const group = document.createElementNS(namespace, "g");
+    group.setAttribute("class", "tradeoff-point-group");
+    group.setAttribute("tabindex", "0");
+    group.setAttribute("role", "button");
+    group.dataset.lambda = String(point.lambda);
+    const label = `λ ${tradeoffLambda(point.lambda)}，RMSE ${tradeoffNumber(point.rmse)}，位移 ${tradeoffNumber(point.movement)}`;
+    group.setAttribute("aria-label", label);
+    const size = isCurrent ? 8 : 6;
+    const rect = document.createElementNS(namespace, "rect");
+    rect.setAttribute("x", String(sx(Number(point.movement)) - size / 2));
+    rect.setAttribute("y", String(sy(Number(point.rmse)) - size / 2));
+    rect.setAttribute("width", String(size));
+    rect.setAttribute("height", String(size));
+    rect.setAttribute("class", `tradeoff-point${isCurrent ? " current" : ""}`);
+    const title = document.createElementNS(namespace, "title");
+    title.textContent = label;
+    group.append(rect, title);
+    chart.append(group);
+  }
+
+  const chips = $("tradeoffChips");
+  chips.replaceChildren(...data.points.map((point) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tradeoff-chip";
+    button.dataset.lambda = String(point.lambda);
+    const isCurrent = Math.abs(Number(point.lambda) - Number(data.current_lambda)) < 1e-6;
+    if (isCurrent) button.classList.add("active");
+    if (point.failed) {
+      button.classList.add("failed");
+      button.disabled = true;
+      button.textContent = `λ ${tradeoffLambda(point.lambda)} ×`;
+    } else {
+      button.textContent = `λ ${tradeoffLambda(point.lambda)} · RMSE ${tradeoffNumber(point.rmse)}`;
+      button.addEventListener("click", () => setLambdaFromCurve(point.lambda));
+    }
+    return button;
+  }));
+
+  const timing = Number(data.elapsed_ms).toFixed(0);
+  setTradeoffStatus(data.cached ? "缓存" : `${data.points.length} 点 · ${timing} ms`);
 }
 
 function updateStartState() {

@@ -111,6 +111,15 @@
             </div>
             <div class="preview-metrics" id="previewMetrics"></div>
           </div>
+          <div class="tradeoff">
+            <div class="tradeoff-head">
+              <span class="tradeoff-title">λ 权衡</span>
+              <span class="preview-status" id="tradeoffStatus" aria-live="polite">等待目标图</span>
+            </div>
+            <svg id="tradeoffChart" viewBox="0 0 320 160" role="img" aria-label="λ 权衡曲线：平均位移与 RMSE"></svg>
+            <div class="tradeoff-chips" id="tradeoffChips"></div>
+            <p class="preview-note">横轴平均位移，纵轴 RMSE；点击点或标签切换 λ。</p>
+          </div>
           <p class="preview-note">预览是 32×32 的缩略实验，不等于最终成片。</p>
         </section>
       </section>
@@ -175,7 +184,7 @@
               </select>
             </label>
             <label class="wide">λ 移动惩罚 <output id="lambdaValue">0.50</output>
-              <input id="lambdaRange" type="range" min="0" max="5" step="0.05" value="0.5">
+              <input id="lambdaRange" type="range" min="0" max="20" step="0.05" value="0.5">
               <span class="checkline"><input type="checkbox" id="lambdaAuto"> 自动标定（多跑几次小网格，较慢）</span>
             </label>
             <label>帧数

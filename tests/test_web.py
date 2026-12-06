@@ -136,6 +136,8 @@ class WebApiTest(unittest.TestCase):
         self.assertIn(b'id="previewImage"', index.data)
         self.assertIn(b'id="previewStatus"', index.data)
         self.assertIn(b'id="previewMetrics"', index.data)
+        self.assertIn(b'id="tradeoffChart"', index.data)
+        self.assertIn(b'id="tradeoffChips"', index.data)
         self.assertNotIn(b'class="advanced"', index.data)
         index.close()
         for asset in ("app.js", "space.js", "style.css"):

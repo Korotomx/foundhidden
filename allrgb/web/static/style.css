@@ -760,6 +760,108 @@ main {
   line-height: var(--line-micro);
 }
 
+.tradeoff {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.tradeoff-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.tradeoff-title {
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  letter-spacing: 0.06em;
+}
+
+#tradeoffChart {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  border: 1px solid var(--line);
+  background: #020304;
+  image-rendering: pixelated;
+}
+
+.tradeoff-axis {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.tradeoff-line {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.tradeoff-point {
+  fill: var(--muted);
+  cursor: pointer;
+}
+
+.tradeoff-point.current {
+  fill: var(--accent);
+}
+
+.tradeoff-point.failed {
+  fill: var(--danger);
+}
+
+.tradeoff-point-group:focus-visible .tradeoff-point {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.tradeoff-label {
+  fill: var(--faint);
+  font-family: var(--font-micro);
+  font-size: 10px;
+}
+
+.tradeoff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.tradeoff-chip {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-micro);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+  cursor: pointer;
+}
+
+.tradeoff-chip:hover:not(:disabled) {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.tradeoff-chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tradeoff-chip.failed {
+  border-color: var(--danger);
+  color: var(--danger);
+  cursor: not-allowed;
+}
+
 .plate-join {
   position: relative;
   align-self: stretch;

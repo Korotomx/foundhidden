@@ -248,6 +248,33 @@ def create_app(
             return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
         return jsonify(result)
 
+    @app.post("/api/preview/tradeoff")
+    def api_tradeoff():
+        require_token()
+        target = request.files.get("target")
+        if target is None:
+            return jsonify({"error": "target image is required"}), 400
+        source = request.files.get("source")
+        raw_config = request.form.get("config", "{}")
+        try:
+            config = WebConfig.from_payload(json.loads(raw_config))
+            result = preview_service.tradeoff(
+                target.read(),
+                source.read() if source is not None else None,
+                config,
+            )
+        except json.JSONDecodeError:
+            return jsonify({"error": "config is not valid JSON"}), 400
+        except ConfigError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except PreviewBusy as exc:
+            return jsonify({"error": str(exc)}), 503
+        except PreviewError as exc:
+            return jsonify({"error": str(exc)}), 500
+        except Exception as exc:  # pragma: no cover - defensive
+            return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        return jsonify(result)
+
     @app.post("/api/jobs")
     def api_create_job():
         require_token()
