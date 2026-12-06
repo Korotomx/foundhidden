@@ -21,9 +21,9 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 REQUIRED_MODULES = "import numpy, scipy, PIL, flask"
 SPECIAL_TESTS = {
-    "cli.py": {"test_cli", "test_progress", "test_naming"},
-    "web/server.py": {"test_web"},
-    "web/jobs.py": {"test_web"},
+    "cli.py": {"tests.test_cli", "tests.test_progress", "tests.test_naming"},
+    "web/server.py": {"tests.test_web"},
+    "web/jobs.py": {"tests.test_web"},
 }
 
 

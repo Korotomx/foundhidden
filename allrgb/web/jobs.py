@@ -668,8 +668,8 @@ def _public_metrics(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
     keys = (
         "mse", "rmse", "objective", "solver", "lambda", "frames", "fps",
         "elapsed_s", "peak_rss_mb", "cache_hit", "render", "supersample",
-        "pix_fmt", "color_space", "approx_backend", "objective_gap_percent",
-        "movement", "oklab_error",
+        "pix_fmt", "color_space", "approx_backend", "approx_repair_method",
+        "objective_gap_percent", "movement", "oklab_error",
     )
     return {key: metrics.get(key) for key in keys if key in metrics}
 

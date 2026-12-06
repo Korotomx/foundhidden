@@ -20,6 +20,9 @@ comparison tools.
   spring/repulsion particle preview.
 - **See the result:** target↔final and source↔final comparison sliders,
   keyboard and touch support, metrics, and downloads.
+- **Approximate runs keep a perfect matching:** custom sources with repeated
+  colors no longer hit the old 4096-pair repair cap; exact repair now covers
+  up to 8192 pairs and a greedy fallback completes anything larger.
 
 ## Install
 

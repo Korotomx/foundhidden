@@ -10,7 +10,7 @@ from scipy.special import logsumexp
 from .assign import Assignment, _mse, normalized_grid
 from .color import color_features
 
-MAX_EXACT_REPAIR = 4096
+MAX_EXACT_REPAIR = 8192
 
 
 class ApproxRepairError(RuntimeError):
@@ -84,6 +84,33 @@ def _topk_rows_gpu(logP, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         cols.append(cp.asnumpy(idx.ravel()))
         vals.append(cp.asnumpy(block[local, idx].ravel()))
     return np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
+
+
+def _greedy_repair(
+    X: np.ndarray,
+    Y: np.ndarray,
+    free_r: np.ndarray,
+    free_c: np.ndarray,
+    row_match: np.ndarray,
+    chunk: int = 256,
+) -> float:
+    """Complete a perfect matching with chunked nearest-free-column choices."""
+    used = np.zeros(len(free_c), dtype=bool)
+    total = 0.0
+    for start in range(0, len(free_r), chunk):
+        rows = free_r[start:start + chunk]
+        block = np.sum(
+            (X[rows][:, None, :] - Y[free_c][None, :, :]) ** 2, axis=2
+        )
+        order = np.argsort(block, axis=1)
+        for local, row in enumerate(rows):
+            for index in order[local]:
+                if not used[index]:
+                    used[index] = True
+                    row_match[row] = free_c[index]
+                    total += float(block[local, index])
+                    break
+    return total
 
 
 def _greedy_match(
@@ -178,18 +205,19 @@ def solve_approx(
     objective = float(np.sum((X[matched] - Y[row_match[matched]]) ** 2))
     free_r = np.flatnonzero(row_match < 0)
     free_c = np.flatnonzero(col_match < 0)
-    if len(free_r) > MAX_EXACT_REPAIR:
-        raise ApproxRepairError(
-            f"approximate rounding left {len(free_r)} unmatched pairs; "
-            f"exact repair is capped at {MAX_EXACT_REPAIR}. Use --solver exact."
-        )
+    repair_method = None
     if len(free_r):
-        sub = np.sum(
-            (X[free_r][:, None, :] - Y[free_c][None, :, :]) ** 2, axis=2
-        ).astype(np.float64)
-        rr, cc = linear_sum_assignment(sub)
-        objective += float(sub[rr, cc].sum())
-        row_match[free_r[rr]] = free_c[cc]
+        if len(free_r) <= MAX_EXACT_REPAIR:
+            sub = np.sum(
+                (X[free_r][:, None, :] - Y[free_c][None, :, :]) ** 2, axis=2
+            ).astype(np.float64)
+            rr, cc = linear_sum_assignment(sub)
+            objective += float(sub[rr, cc].sum())
+            row_match[free_r[rr]] = free_c[cc]
+            repair_method = "exact"
+        else:
+            objective += _greedy_repair(X, Y, free_r, free_c, row_match)
+            repair_method = "greedy"
 
     source_to_target = row_match.astype(np.int32)
     target_to_color = np.empty(n, dtype=np.int32)
@@ -215,6 +243,7 @@ def solve_approx(
         "k": k,
         "unmatched": 0,
         "repaired": int(greedy_unmatched),
+        "repair_method": repair_method,
         "greedy_unmatched": int(greedy_unmatched),
         "runtime_s": round(time.perf_counter() - started, 3),
         "fallback_reason": reason,

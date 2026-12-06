@@ -556,6 +556,7 @@ def main(argv: list[str] | None = None) -> int:
         "approx_iters": approx_info.get("iters"),
         "approx_k": approx_info.get("k"),
         "approx_unmatched": approx_info.get("unmatched"),
+        "approx_repair_method": approx_info.get("repair_method"),
         "approx_repaired": approx_info.get("repaired"),
         "approx_runtime_s": approx_info.get("runtime_s"),
         "approx_fallback_reason": approx_info.get("fallback_reason"),

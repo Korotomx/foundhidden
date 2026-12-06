@@ -40,6 +40,13 @@ published as the Jesen / allrgb tool.
 - A Playwright browser smoke test and CI job covering upload → crop → preview →
   preset → run → compare → history.
 
+### Fixed
+
+- Approximate assignment no longer fails when a custom source image has many
+  repeated colors. The exact repair cap is now 8192 pairs; beyond that the
+  solver completes the matching with a chunked greedy repair, so the result is
+  still a perfect matching.
+
 ### Migration
 
 ```bash

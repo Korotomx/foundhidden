@@ -279,7 +279,7 @@ the sRGB squared-error metric. Numbers vary with the target image and hardware.
 │   ├── make_target.py # deterministic non-personal example target
 │   └── target.png
 ├── scripts/           # pre-commit checks, distribution checker
-├── tests/             # 99 tests
+├── tests/             # 100 tests
 ├── CHANGELOG.md
 ├── jesen.py           # compatibility wrapper; use foundhidden instead
 ├── obama.py           # compatibility alias for the source video's title
