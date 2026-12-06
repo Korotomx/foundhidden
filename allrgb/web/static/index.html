@@ -126,10 +126,16 @@
         <section class="saved-presets" aria-labelledby="savedPresetsTitle">
           <div class="saved-head">
             <h3 id="savedPresetsTitle">我的方案</h3>
-            <button type="button" class="link-btn" id="savePresetBtn">保存当前</button>
+            <div class="saved-head-actions">
+              <button type="button" class="link-btn" id="savePresetBtn">保存当前</button>
+              <button type="button" class="link-btn" id="importPresetBtn">导入</button>
+              <button type="button" class="link-btn" id="exportPresetBtn">导出</button>
+            </div>
           </div>
           <div class="saved-list" id="presetList"></div>
           <p class="hint" id="presetEmpty">还没有保存的方案。</p>
+          <p class="hint saved-note">导入重名会自动加“（导入）”后缀；导出仅包含我的方案。</p>
+          <input id="presetImportInput" type="file" accept="application/json,.json" hidden>
         </section>
 
         <section class="params" aria-labelledby="paramsTitle">

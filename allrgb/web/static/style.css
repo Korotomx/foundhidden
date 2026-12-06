@@ -771,6 +771,17 @@ main {
   margin-bottom: var(--space-2);
 }
 
+.saved-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.saved-note {
+  margin-top: var(--space-1);
+}
+
 .saved-head h3 {
   margin: 0;
   font-family: var(--font-label);
@@ -1783,7 +1794,8 @@ progress:indeterminate {
     flex-wrap: wrap;
   }
 
-  .params-head {
+  .params-head,
+  .saved-head {
     flex-wrap: wrap;
   }
 

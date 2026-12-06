@@ -195,6 +195,29 @@ def create_app(
             return preset_error_response(exc)
         return jsonify({"preset": item})
 
+    @app.get("/api/presets/export")
+    def api_export_presets():
+        require_token()
+        payload = preset_store.export_payload()
+        data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+        return send_file(
+            io.BytesIO(data),
+            mimetype="application/json",
+            as_attachment=True,
+            download_name="foundhidden-presets.json",
+        )
+
+    @app.post("/api/presets/import")
+    def api_import_presets():
+        require_token()
+        payload = request.get_json(silent=True)
+        mode = request.args.get("mode", "rename")
+        try:
+            report = preset_store.import_presets(payload, mode=mode)
+        except (ConfigError, PresetError) as exc:
+            return preset_error_response(exc)
+        return jsonify({"report": report})
+
     @app.post("/api/jobs")
     def api_create_job():
         require_token()

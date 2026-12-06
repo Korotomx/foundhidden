@@ -100,6 +100,59 @@ class PresetStoreTest(unittest.TestCase):
         with self.assertRaises(PresetNotFound):
             self.store.set_default("missing")
 
+    def test_export_contains_only_user_presets(self) -> None:
+        self.store.create("我的方案", CONFIG)
+        payload = self.store.export_payload()
+        self.assertEqual(payload["format"], "foundhidden-presets")
+        self.assertEqual(payload["version"], 1)
+        self.assertEqual(len(payload["presets"]), 1)
+        self.assertEqual(payload["presets"][0]["name"], "我的方案")
+        self.assertNotIn("builtin", payload["presets"][0])
+
+    def test_import_rename_skip_and_overwrite(self) -> None:
+        existing = self.store.create("我的方案", CONFIG)
+        exported = self.store.export_payload()
+
+        renamed_store = PresetStore(self.tmp.name)
+        renamed = renamed_store.import_presets(exported, mode="rename")
+        self.assertEqual(renamed["renamed"], 1)
+        self.assertEqual(renamed["imported"], 1)
+        names = [item["name"] for item in renamed_store.list_all()["presets"]]
+        self.assertIn("我的方案 (导入)", names)
+
+        skipped = PresetStore(self.tmp.name).import_presets(exported, mode="skip")
+        self.assertEqual(skipped["skipped"], 1)
+
+        changed = dict(CONFIG, frames=480)
+        overwrite_payload = {
+            "format": "foundhidden-presets",
+            "version": 1,
+            "presets": [{"name": "我的方案", "config": changed}],
+        }
+        overwritten_store = PresetStore(self.tmp.name)
+        overwritten = overwritten_store.import_presets(
+            overwrite_payload, mode="overwrite"
+        )
+        self.assertEqual(overwritten["overwritten"], 1)
+        item = next(
+            item for item in overwritten_store.list_all()["presets"]
+            if item["id"] == existing["id"]
+        )
+        self.assertEqual(item["config"]["frames"], 480)
+
+    def test_invalid_import_does_not_write(self) -> None:
+        self.store.create("我的方案", CONFIG)
+        before = (Path(self.tmp.name) / "presets.json").read_text(encoding="utf-8")
+        with self.assertRaises(ConfigError):
+            self.store.import_presets({
+                "format": "foundhidden-presets",
+                "version": 1,
+                "presets": [{"name": "bad", "config": dict(CONFIG, bits=13)}],
+            })
+        after = (Path(self.tmp.name) / "presets.json").read_text(encoding="utf-8")
+        self.assertEqual(before, after)
+        self.assertEqual(len(self.store.list_all()["presets"]), 4)
+
 
 class PresetApiTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -168,6 +221,33 @@ class PresetApiTest(unittest.TestCase):
             "/api/presets/fast", headers=self.headers()
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_export_and_import_endpoints(self) -> None:
+        created = self.client.post(
+            "/api/presets",
+            json={"name": "我的方案", "config": CONFIG},
+            headers=self.headers(),
+        )
+        self.assertEqual(created.status_code, 201)
+
+        exported = self.client.get("/api/presets/export", headers=self.headers())
+        self.assertEqual(exported.status_code, 200)
+        self.assertIn("foundhidden-presets.json", exported.headers["Content-Disposition"])
+        payload = exported.get_json()
+        self.assertEqual(payload["format"], "foundhidden-presets")
+        self.assertEqual(len(payload["presets"]), 1)
+
+        imported = self.client.post(
+            "/api/presets/import?mode=rename",
+            json=payload,
+            headers=self.headers(),
+        )
+        self.assertEqual(imported.status_code, 200, imported.get_json())
+        self.assertEqual(imported.get_json()["report"]["renamed"], 1)
+        self.assertEqual(len(self.client.get("/api/presets").get_json()["presets"]), 5)
+
+        blocked = self.client.get("/api/presets/export")
+        self.assertEqual(blocked.status_code, 403)
 
     def test_invalid_payloads_are_rejected(self) -> None:
         bad_config = self.client.post(

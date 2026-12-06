@@ -17,6 +17,7 @@ from typing import Any
 from .jobs import ConfigError, WebConfig
 
 PRESET_FILE = "presets.json"
+PRESET_FORMAT = "foundhidden-presets"
 MAX_NAME_LENGTH = 40
 
 BUILTIN_PRESETS: tuple[dict[str, Any], ...] = (
@@ -117,11 +118,12 @@ class PresetStore:
             "presets": [item for item in presets if isinstance(item, dict)],
         }
 
-    def _write(self) -> None:
+    def _write(self, data: dict[str, Any] | None = None) -> None:
+        payload = self._data if data is None else data
         self.data_dir.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".json.tmp")
         temporary.write_text(
-            json.dumps(self._data, ensure_ascii=False, indent=2),
+            json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         os.replace(temporary, self.path)
@@ -244,3 +246,124 @@ class PresetStore:
             self._data["default"] = preset_id
             self._write()
             return _public_user(item)
+
+    def export_payload(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "format": PRESET_FORMAT,
+                "version": 1,
+                "exported_at": time.time(),
+                "presets": [
+                    {
+                        "name": item.get("name", ""),
+                        "config": copy.deepcopy(item.get("config", {})),
+                    }
+                    for item in self._user_presets()
+                ],
+            }
+
+    @staticmethod
+    def _unique_name(base: str, names: set[str]) -> str:
+        counter = 1
+        while True:
+            suffix = " (导入)" if counter == 1 else f" (导入 {counter})"
+            candidate = base[: max(1, MAX_NAME_LENGTH - len(suffix))] + suffix
+            if candidate.casefold() not in names:
+                return candidate
+            counter += 1
+            if counter > 999:
+                raise PresetError("cannot find a unique name for the imported preset")
+
+    def import_presets(
+        self,
+        payload: Any,
+        mode: str = "rename",
+    ) -> dict[str, Any]:
+        if mode not in ("rename", "skip", "overwrite"):
+            raise PresetError("import mode must be rename, skip, or overwrite")
+        if not isinstance(payload, dict):
+            raise PresetError("preset file must be a JSON object")
+        if payload.get("format") != PRESET_FORMAT:
+            raise PresetError("not a FoundHidden preset file")
+        if payload.get("version") != 1:
+            raise PresetError("unsupported preset file version")
+        raw_presets = payload.get("presets")
+        if not isinstance(raw_presets, list):
+            raise PresetError("preset file must contain a presets array")
+
+        validated: list[tuple[str, dict[str, Any]]] = []
+        for index, item in enumerate(raw_presets):
+            if not isinstance(item, dict):
+                raise PresetError(f"preset {index + 1} must be an object")
+            name = _clean_name(item.get("name"))
+            config = self._normalized_config(item.get("config"))
+            validated.append((name, config))
+
+        with self._lock:
+            working = copy.deepcopy(self._user_presets())
+            builtin_names = {item["name"].casefold() for item in BUILTIN_PRESETS}
+            names = set(builtin_names)
+            names.update(item["name"].casefold() for item in working)
+            report = {
+                "mode": mode,
+                "imported": 0,
+                "renamed": 0,
+                "skipped": 0,
+                "overwritten": 0,
+            }
+            now = time.time()
+            for name, config in validated:
+                key = name.casefold()
+                existing = next(
+                    (item for item in working if item["name"].casefold() == key),
+                    None,
+                )
+                if key in builtin_names:
+                    if mode == "skip":
+                        report["skipped"] += 1
+                        continue
+                    new_name = self._unique_name(name, names)
+                    names.add(new_name.casefold())
+                    working.append({
+                        "id": uuid.uuid4().hex,
+                        "name": new_name,
+                        "config": config,
+                        "created_at": now,
+                        "updated_at": now,
+                    })
+                    report["imported"] += 1
+                    report["renamed"] += 1
+                elif existing is not None:
+                    if mode == "skip":
+                        report["skipped"] += 1
+                    elif mode == "overwrite":
+                        existing["config"] = config
+                        existing["updated_at"] = now
+                        report["overwritten"] += 1
+                    else:
+                        new_name = self._unique_name(name, names)
+                        names.add(new_name.casefold())
+                        working.append({
+                            "id": uuid.uuid4().hex,
+                            "name": new_name,
+                            "config": config,
+                            "created_at": now,
+                            "updated_at": now,
+                        })
+                        report["imported"] += 1
+                        report["renamed"] += 1
+                else:
+                    names.add(key)
+                    working.append({
+                        "id": uuid.uuid4().hex,
+                        "name": name,
+                        "config": config,
+                        "created_at": now,
+                        "updated_at": now,
+                    })
+                    report["imported"] += 1
+
+            new_data = {**self._data, "presets": working}
+            self._write(new_data)
+            self._data = new_data
+            return report

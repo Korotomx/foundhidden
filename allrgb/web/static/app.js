@@ -123,6 +123,14 @@ function bindEvents() {
     });
   });
   $("savePresetBtn").addEventListener("click", () => openPresetDialog("save"));
+  $("exportPresetBtn").addEventListener("click", exportPresets);
+  $("importPresetBtn").addEventListener("click", () => $("presetImportInput").click());
+  $("presetImportInput").addEventListener("change", () => {
+    const input = $("presetImportInput");
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (file) importPresets(file);
+  });
   $("presetList").addEventListener("click", onPresetListClick);
   $("presetDialogClose").addEventListener("click", closePresetDialog);
   $("presetDialogCancel").addEventListener("click", closePresetDialog);
@@ -521,6 +529,63 @@ function onPresetListClick(event) {
   else if (button.dataset.action === "default") setDefaultPreset(preset);
   else if (button.dataset.action === "rename") openPresetDialog("rename", preset);
   else if (button.dataset.action === "delete") openPresetDialog("delete", preset);
+}
+
+async function exportPresets() {
+  try {
+    const response = await fetch("/api/presets/export", {
+      headers: {"X-Jesen-Token": state.token},
+    });
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const data = await response.json();
+        message = data.error || message;
+      } catch {
+        // Keep the HTTP status.
+      }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "foundhidden-presets.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify("已导出我的方案。");
+  } catch (error) {
+    notify(`导出失败：${error.message}`);
+  }
+}
+
+async function importPresets(file) {
+  try {
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      throw new Error("文件不是有效 JSON。");
+    }
+    const data = await fetchJson("/api/presets/import?mode=rename", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Jesen-Token": state.token,
+      },
+      body: JSON.stringify(payload),
+    });
+    await loadPresets({applyDefault: false});
+    const report = data.report || {};
+    notify(
+      `导入完成：新增 ${report.imported || 0}，重命名 ${report.renamed || 0}，` +
+      `跳过 ${report.skipped || 0}，覆盖 ${report.overwritten || 0}。`
+    );
+  } catch (error) {
+    notify(`导入失败：${error.message}`);
+  }
 }
 
 async function setDefaultPreset(preset) {
@@ -1090,6 +1155,7 @@ function timeAgo(timestamp) {
 }
 
 function notify(message) {
+  document.querySelectorAll(".toast").forEach((toast) => toast.remove());
   const toast = document.createElement("div");
   toast.className = "toast";
   toast.textContent = message;
