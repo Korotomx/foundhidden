@@ -133,6 +133,9 @@ class WebApiTest(unittest.TestCase):
         self.assertIn(b'id="presetDialog"', index.data)
         self.assertIn(b'id="importPresetBtn"', index.data)
         self.assertIn(b'id="exportPresetBtn"', index.data)
+        self.assertIn(b'id="previewImage"', index.data)
+        self.assertIn(b'id="previewStatus"', index.data)
+        self.assertIn(b'id="previewMetrics"', index.data)
         self.assertNotIn(b'class="advanced"', index.data)
         index.close()
         for asset in ("app.js", "space.js", "style.css"):

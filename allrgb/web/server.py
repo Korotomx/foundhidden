@@ -30,6 +30,7 @@ from .presets import (
     PresetReadOnly,
     PresetStore,
 )
+from .preview import PreviewBusy, PreviewError, PreviewService
 
 STATIC_DIR = Path(__file__).with_name("static")
 MAX_UPLOAD_MB = 32
@@ -72,6 +73,8 @@ def create_app(
     app.extensions["jesen"] = manager
     preset_store = PresetStore(manager.data_dir)
     app.config["FOUNDHIDDEN_PRESETS"] = preset_store
+    preview_service = PreviewService()
+    app.config["FOUNDHIDDEN_PREVIEW"] = preview_service
 
     preview_cache: dict[int, bytes] = {}
 
@@ -217,6 +220,33 @@ def create_app(
         except (ConfigError, PresetError) as exc:
             return preset_error_response(exc)
         return jsonify({"report": report})
+
+    @app.post("/api/preview")
+    def api_preview():
+        require_token()
+        target = request.files.get("target")
+        if target is None:
+            return jsonify({"error": "target image is required"}), 400
+        source = request.files.get("source")
+        raw_config = request.form.get("config", "{}")
+        try:
+            config = WebConfig.from_payload(json.loads(raw_config))
+            result = preview_service.preview(
+                target.read(),
+                source.read() if source is not None else None,
+                config,
+            )
+        except json.JSONDecodeError:
+            return jsonify({"error": "config is not valid JSON"}), 400
+        except ConfigError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except PreviewBusy as exc:
+            return jsonify({"error": str(exc)}), 503
+        except PreviewError as exc:
+            return jsonify({"error": str(exc)}), 500
+        except Exception as exc:  # pragma: no cover - defensive
+            return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        return jsonify(result)
 
     @app.post("/api/jobs")
     def api_create_job():

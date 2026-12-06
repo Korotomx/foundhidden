@@ -95,6 +95,24 @@
           <code>C[i,j] = ‖c_i − t_j‖² + λ‖p_i − q_j‖²</code>
           <p>每个源颜色与目标位置做最优匹配；λ 越大，粒子越不愿意移动。</p>
         </aside>
+
+        <section class="preview-panel" aria-labelledby="previewTitle">
+          <header class="preview-head">
+            <div>
+              <span class="preview-kicker">PREVIEW / 32 × 32</span>
+              <h3 id="previewTitle">参数预览</h3>
+            </div>
+            <span class="preview-status" id="previewStatus" aria-live="polite">等待目标图</span>
+          </header>
+          <div class="preview-body">
+            <div class="preview-frame">
+              <img id="previewImage" alt="32×32 参数预览" hidden>
+              <span class="preview-empty" id="previewEmpty">选择目标图后显示</span>
+            </div>
+            <div class="preview-metrics" id="previewMetrics"></div>
+          </div>
+          <p class="preview-note">预览是 32×32 的缩略实验，不等于最终成片。</p>
+        </section>
       </section>
 
       <aside class="rail" aria-labelledby="railTitle">

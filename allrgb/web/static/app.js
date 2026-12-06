@@ -39,6 +39,9 @@ const state = {
   settingsTouched: false,
   presetDialogMode: null,
   presetDialogPreset: null,
+  previewTimer: null,
+  previewController: null,
+  previewData: null,
   syncing: false,
 };
 
@@ -68,6 +71,7 @@ async function init() {
     state.token = info.token;
     setAutoSourcePreview();
     updateStartState();
+    schedulePreview();
     await loadPresets();
   } catch (error) {
     $("runHint").textContent = "本地服务未连接，请确认 foundhidden-web 正在运行。";
@@ -359,11 +363,13 @@ function setSource(blob, label) {
   $("sourceReset").hidden = false;
   $("sourceNote").textContent = `${label} · 使用图片自身颜色（允许重复）`;
   updateStartState();
+  schedulePreview();
 }
 
 function resetSource() {
   setAutoSourcePreview();
   updateStartState();
+  schedulePreview();
 }
 
 function setTarget(blob, label) {
@@ -376,6 +382,7 @@ function setTarget(blob, label) {
   $("targetEmpty").hidden = true;
   $("targetNote").textContent = `${label} · 已裁为正方形`;
   updateStartState();
+  schedulePreview();
 }
 
 // ---------------------------------------------------------------- settings
@@ -448,6 +455,7 @@ function refreshSettings() {
   updateSpecStrip();
   updateConfigSummary();
   updateStartState();
+  schedulePreview();
 }
 
 // ------------------------------------------------------------ preset library
@@ -850,6 +858,119 @@ function updateConfigSummary() {
   const warning = $("configWarning");
   warning.hidden = warnings.length === 0;
   warning.textContent = warnings.join(" ");
+}
+
+function setPreviewStatus(text, kind = "") {
+  const status = $("previewStatus");
+  status.textContent = text;
+  status.classList.toggle("busy", kind === "busy");
+  status.classList.toggle("error", kind === "error");
+}
+
+function clearPreview() {
+  if (state.previewTimer) {
+    clearTimeout(state.previewTimer);
+    state.previewTimer = null;
+  }
+  if (state.previewController) {
+    state.previewController.abort();
+    state.previewController = null;
+  }
+  state.previewData = null;
+  const image = $("previewImage");
+  image.hidden = true;
+  image.removeAttribute("src");
+  $("previewEmpty").hidden = false;
+  $("previewMetrics").replaceChildren();
+  setPreviewStatus("等待目标图");
+}
+
+function schedulePreview(delay = 250) {
+  if (state.previewTimer) {
+    clearTimeout(state.previewTimer);
+    state.previewTimer = null;
+  }
+  if (state.previewController) {
+    state.previewController.abort();
+    state.previewController = null;
+  }
+  if (!state.targetBlob || !state.token) {
+    clearPreview();
+    return;
+  }
+  const error = validateConfig(readConfig());
+  if (error) {
+    state.previewData = null;
+    $("previewImage").hidden = true;
+    $("previewEmpty").hidden = false;
+    $("previewMetrics").replaceChildren();
+    setPreviewStatus("参数错误", "error");
+    return;
+  }
+  setPreviewStatus("等待参数…");
+  state.previewTimer = setTimeout(runPreview, delay);
+}
+
+async function runPreview() {
+  state.previewTimer = null;
+  if (!state.targetBlob || !state.token) return;
+  const controller = new AbortController();
+  state.previewController = controller;
+  const form = new FormData();
+  form.append("target", state.targetBlob, "target.png");
+  if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
+  form.append("config", JSON.stringify(readConfig()));
+  setPreviewStatus("计算中…", "busy");
+  try {
+    const data = await fetchJson("/api/preview", {
+      method: "POST",
+      headers: {"X-Jesen-Token": state.token},
+      body: form,
+      signal: controller.signal,
+    });
+    if (state.previewController !== controller) return;
+    state.previewData = data;
+    renderPreview(data);
+  } catch (error) {
+    if (controller.signal.aborted || state.previewController !== controller) return;
+    setPreviewStatus("预览不可用", "error");
+    const item = document.createElement("p");
+    item.className = "hint warn";
+    item.textContent = error.message;
+    $("previewMetrics").replaceChildren(item);
+  } finally {
+    if (state.previewController === controller) state.previewController = null;
+  }
+}
+
+function renderPreview(data) {
+  const image = $("previewImage");
+  image.src = data.image;
+  image.hidden = false;
+  $("previewEmpty").hidden = true;
+  const lambda = data.lambda_mode === "auto"
+    ? `auto → ${Number(data.lambda).toFixed(2)}`
+    : Number(data.lambda).toFixed(2);
+  const rows = [
+    ["颜色 MSE", Number(data.mse).toFixed(1)],
+    ["RMSE", Number(data.rmse).toFixed(1)],
+    ["平均位移", Number(data.movement).toFixed(4)],
+    ["λ", lambda],
+    ["求解", data.solver === "approx" ? "Sinkhorn" : "LAP"],
+    ["色彩", data.color_space === "oklab" ? "Oklab" : "sRGB"],
+  ];
+  $("previewMetrics").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "preview-metric";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    row.append(name, strong);
+    return row;
+  }));
+  const timing = Number(data.elapsed_ms).toFixed(0);
+  setPreviewStatus(data.cached ? "缓存" : `完成 · ${timing} ms`);
 }
 
 function updateStartState() {
