@@ -187,8 +187,8 @@ class WebConfig:
                 raise ConfigError("lambda must be between 0 and 20, or 'auto'")
 
         frames = _as_int(payload.get("frames", 120), "frames")
-        if not 1 <= frames <= 600:
-            raise ConfigError("frames must be between 1 and 600")
+        if not 0 <= frames <= 600:
+            raise ConfigError("frames must be between 0 and 600")
         fps = _as_int(payload.get("fps", 30), "fps")
         if not 1 <= fps <= 60:
             raise ConfigError("fps must be between 1 and 60")
@@ -420,15 +420,19 @@ class JobManager:
             meta = _read_json(path / "meta.json")
             if not meta or meta.get("status") != "done":
                 continue
-            runs.append({
-                "id": meta.get("id", path.name),
+            run_id = meta.get("id", path.name)
+            run = {
+                "id": run_id,
                 "created_at": meta.get("created_at"),
                 "config": meta.get("config", {}),
-                "final": _url(meta.get("id", path.name), "final.png"),
-                "video": _url(meta.get("id", path.name), "video.mp4"),
+                "final": _url(run_id, "final.png"),
                 "metrics": meta.get("metrics", {}),
                 "has_source": bool(meta.get("has_source")),
-            })
+            }
+            for key, name in (("video", "video.mp4"), ("preview", "preview.gif")):
+                if artifact_path(path, name) is not None:
+                    run[key] = _url(run_id, name)
+            runs.append(run)
             if len(runs) >= limit:
                 break
         return runs

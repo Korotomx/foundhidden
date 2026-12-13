@@ -159,6 +159,8 @@ then work in the pixel observatory:
 - **Preview before the wait.** A 32×32 preview updates after a short debounce,
   with color error, movement, timing, a λ tradeoff curve with clickable
   thumbnails, and a spring/repulsion particle preview.
+- **Choose the output.** Animation + still, or still-only; still mode skips
+  frame rendering and encoding and opens directly to the comparison view.
 - **See the transformation.** The result view plays the MP4 and provides
   target↔final and source↔final comparison sliders with mouse, touch, and
   keyboard support. Recent runs appear as a numbered pixel contact sheet.

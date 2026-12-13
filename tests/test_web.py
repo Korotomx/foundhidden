@@ -73,7 +73,7 @@ class WebConfigTest(unittest.TestCase):
         for payload in (
             {"bits": 13},
             {"bits": 12, "size": 128},
-            {"frames": 0},
+            {"frames": -1},
             {"fps": 61},
             {"lam": -1},
             {"solver": "sparse"},
@@ -88,6 +88,11 @@ class WebConfigTest(unittest.TestCase):
         config = WebConfig.from_payload({"lam": "auto"})
         self.assertEqual(config.lam, "auto")
         self.assertIn("auto", config.cli_args())
+
+    def test_still_frames_zero(self) -> None:
+        config = WebConfig.from_payload({"frames": 0})
+        self.assertEqual(config.frames, 0)
+        self.assertEqual(config.cli_args()[config.cli_args().index("--frames") + 1], "0")
 
     def test_normalize_image_rejects_garbage(self) -> None:
         with self.assertRaises(ValueError):
@@ -219,6 +224,25 @@ class WebApiTest(unittest.TestCase):
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["id"], job_id)
 
+    def test_still_job_end_to_end(self) -> None:
+        response = self.post_job(tiny_config(frames=0, size=8))
+        self.assertEqual(response.status_code, 202, response.get_json())
+        payload = self.wait_for(response.get_json()["id"], {"done", "error"})
+        self.assertEqual(payload["status"], "done", payload.get("error"))
+        self.assertEqual(payload["frames_total"], 0)
+        result = payload["result"]
+        for key in ("final", "comparison", "metrics"):
+            self.assertIn(key, result)
+        self.assertNotIn("video", result)
+        self.assertNotIn("preview", result)
+        final = self.client.get(result["final"])
+        self.assertEqual(final.status_code, 200)
+        final.close()
+
+        runs = self.client.get("/api/runs").get_json()["runs"]
+        self.assertEqual(len(runs), 1)
+        self.assertNotIn("video", runs[0])
+
     def test_source_upload(self) -> None:
         response = self.post_job(tiny_config(), source=True)
         self.assertEqual(response.status_code, 202, response.get_json())
@@ -235,7 +259,7 @@ class WebApiTest(unittest.TestCase):
         self.assertEqual(accepted.status_code, 400)
         self.assertEqual(self.post_job(tiny_config(bits=13)).status_code, 400)
         self.assertEqual(self.post_job(tiny_config(size=128)).status_code, 400)
-        self.assertEqual(self.post_job(tiny_config(frames=0)).status_code, 400)
+        self.assertEqual(self.post_job(tiny_config(frames=-1)).status_code, 400)
         self.assertEqual(self.post_job(tiny_config(), token=False).status_code, 403)
         self.assertEqual(self.post_job(tiny_config(), target=False).status_code, 400)
 

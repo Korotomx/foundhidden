@@ -38,6 +38,7 @@ const state = {
   presets: [],
   defaultPresetId: null,
   settingsTouched: false,
+  lastFrames: 120,
   presetDialogMode: null,
   presetDialogPreset: null,
   previewTimer: null,
@@ -211,6 +212,16 @@ function bindEvents() {
     $(id).addEventListener("input", onParamChanged);
     $(id).addEventListener("change", onParamChanged);
   }
+  $("outputMode").addEventListener("change", () => {
+    if ($("outputMode").value === "still") {
+      const frames = Number($("framesInput").value);
+      if (Number.isInteger(frames) && frames > 0) state.lastFrames = frames;
+    } else if (Number($("framesInput").value) === 0) {
+      $("framesInput").value = String(state.lastFrames);
+    }
+    updateOutputModeUI();
+    onParamChanged();
+  });
   $("gridSelect").addEventListener("change", () => {
     if (!state.sourceBlob) setAutoSourcePreview();
   });
@@ -465,6 +476,15 @@ function setSelectValue(selectId, value, label) {
   select.value = text;
 }
 
+function updateOutputModeUI() {
+  const still = $("outputMode").value === "still";
+  for (const id of [
+    "framesInput", "fpsSelect", "renderSelect", "supersampleSelect", "pixFmtSelect",
+  ]) {
+    $(id).disabled = still;
+  }
+}
+
 function applyConfig(config, {builtinId = null, userPreset = null} = {}) {
   state.syncing = true;
   setSelectValue(
@@ -476,7 +496,11 @@ function applyConfig(config, {builtinId = null, userPreset = null} = {}) {
   const lam = config.lam === "auto" ? 0.5 : Number(config.lam);
   $("lambdaRange").value = String(Number.isFinite(lam) ? lam : 0.5);
   $("lambdaAuto").checked = config.lam === "auto";
-  $("framesInput").value = String(config.frames);
+  const still = Number(config.frames) === 0;
+  if (!still) state.lastFrames = Number(config.frames) || 120;
+  $("outputMode").value = still ? "still" : "video";
+  $("framesInput").value = String(still ? state.lastFrames : config.frames);
+  updateOutputModeUI();
   setSelectValue("fpsSelect", config.fps, `${config.fps} fps`);
   $("renderSelect").value = config.render;
   $("supersampleSelect").value = String(config.supersample);
@@ -823,7 +847,7 @@ function readConfig() {
     size,
     solver: $("solverSelect").value,
     lam: $("lambdaAuto").checked ? "auto" : Number($("lambdaRange").value),
-    frames: Number($("framesInput").value),
+    frames: $("outputMode").value === "still" ? 0 : Number($("framesInput").value),
     fps: Number($("fpsSelect").value),
     render: $("renderSelect").value,
     supersample: Number($("supersampleSelect").value),
@@ -849,8 +873,14 @@ function validateConfig(config) {
   )) {
     return "λ 必须在 0 到 20 之间，或勾选自动标定。";
   }
-  if (!Number.isInteger(config.frames) || config.frames < 1 || config.frames > 600) {
-    return "帧数必须是 1 到 600 之间的整数。";
+  const still = $("outputMode").value === "still";
+  if (
+    !Number.isInteger(config.frames)
+    || config.frames < 0
+    || config.frames > 600
+    || (config.frames === 0 && !still)
+  ) {
+    return "帧数必须是 1 到 600 之间的整数（仅静图模式可用 0）。";
   }
   if (!Number.isInteger(config.fps) || config.fps < 1 || config.fps > 60) {
     return "帧率必须在 1 到 60 之间。";
@@ -879,16 +909,18 @@ function updateSpecStrip() {
   const lambda = config.lam === "auto"
     ? "λ auto"
     : Number.isFinite(config.lam) ? `λ ${Number(config.lam).toFixed(2)}` : "λ —";
-  const frames = Number.isFinite(config.frames) ? config.frames : "—";
+  const frames = config.frames === 0
+    ? "静图"
+    : Number.isFinite(config.frames) ? config.frames : "—";
   const values = [
     `${config.bits}-bit`,
     `${side} × ${side}`,
     `${colors} colors`,
     config.solver === "approx" ? "Sinkhorn" : "LAP",
     lambda,
-    config.render,
-    config.supersample > 1 ? `${config.supersample}× SS` : null,
-    `${frames} fr`,
+    config.frames === 0 ? "静图" : config.render,
+    config.frames !== 0 && config.supersample > 1 ? `${config.supersample}× SS` : null,
+    config.frames === 0 ? null : `${frames} fr`,
   ].filter(Boolean);
   $("taglineColors").textContent = colors;
   $("specValues").replaceChildren(...values.map((value) => {
@@ -906,14 +938,15 @@ function updateConfigSummary() {
     : Number.isFinite(config.lam) ? Number(config.lam).toFixed(2) : "—";
   const frames = Number.isFinite(config.frames) ? config.frames : "—";
   const fps = Number.isFinite(config.fps) ? config.fps : "—";
+  const still = config.frames === 0;
   const rows = [
     ["网格", `${config.bits}-bit · ${side} × ${side}`],
     ["求解器", config.solver === "approx" ? "Sinkhorn" : "LAP"],
     ["λ", lambda],
-    ["帧", `${frames} @ ${fps} fps`],
-    ["渲染", `${config.render}${config.supersample > 1 ? ` · ${config.supersample}× SS` : ""}`],
+    ["输出", still ? "仅静图" : `${frames} @ ${fps} fps`],
+    ["渲染", still ? "—" : `${config.render}${config.supersample > 1 ? ` · ${config.supersample}× SS` : ""}`],
     ["色彩", config.color_space === "oklab" ? "Oklab" : "sRGB"],
-    ["像素", config.pix_fmt],
+    ["像素", still ? "—" : config.pix_fmt],
   ];
   $("configSummary").replaceChildren(...rows.map(([label, value]) => {
     const row = document.createElement("div");
@@ -930,7 +963,7 @@ function updateConfigSummary() {
   if (config.bits === 14 && config.solver === "exact") {
     warnings.push("14-bit 精确解约 25 分钟、峰值约 4.6 GB；内存不足会失败。");
   }
-  if (config.pix_fmt === "yuv444p") {
+  if (!still && config.pix_fmt === "yuv444p") {
     warnings.push("yuv444p 部分浏览器无法预览，建议下载后用本地播放器观看。");
   }
   const warning = $("configWarning");
@@ -2016,20 +2049,28 @@ function initCompare(result, config) {
 
 function showResult(data) {
   const result = data.result || {};
-  if (!result.video) {
-    notify("任务完成，但找不到视频产物。");
+  if (!result.video && !result.final) {
+    notify("任务完成，但找不到产物。");
     return;
   }
   $("resultPanel").hidden = false;
   const config = data.config || {};
+  const still = Number(config.frames) === 0;
   $("resultSummary").textContent =
     `${config.bits}-bit · ${config.size}×${config.size} · ` +
-    `${config.solver === "approx" ? "Approx" : "Exact"} · ${config.frames} 帧`;
+    `${config.solver === "approx" ? "Approx" : "Exact"} · ` +
+    `${still ? "静图" : `${config.frames} 帧`}`;
 
+  $("resultVideoWrap").hidden = !result.video;
   const video = $("resultVideo");
-  video.src = `${result.video}?v=${Date.now()}`;
-  video.load();
-  $("videoNote").hidden = config.pix_fmt !== "yuv444p";
+  if (result.video) {
+    video.src = `${result.video}?v=${Date.now()}`;
+    video.load();
+  } else {
+    video.removeAttribute("src");
+    video.load();
+  }
+  $("videoNote").hidden = !result.video || config.pix_fmt !== "yuv444p";
   $("finalImg").src = result.final || "";
   $("comparisonImg").src = result.comparison || "";
   initCompare(result, config);
