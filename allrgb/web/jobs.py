@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -110,15 +111,18 @@ def migrate_legacy_runs(
             if target.exists():
                 report["skipped_runs"] += 1
                 continue
-            temporary = target.with_name(target.name + ".migrating")
+            temporary = None
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.rmtree(temporary, ignore_errors=True)
-                shutil.copytree(source, temporary)
+                temporary = tempfile.mkdtemp(
+                    dir=target.parent, prefix=target.name + ".migrating-"
+                )
+                shutil.copytree(source, temporary, dirs_exist_ok=True)
                 os.replace(temporary, target)
                 report["copied_runs"] += 1
             except OSError as exc:
-                shutil.rmtree(temporary, ignore_errors=True)
+                if temporary is not None:
+                    shutil.rmtree(temporary, ignore_errors=True)
                 report["errors"].append(f"{source.name}: {exc}")
 
     if not report["errors"]:
@@ -547,7 +551,7 @@ class JobManager:
         frames_total = int(
             (job.progress_info or {}).get("frames") or job.config.frames
         )
-        frames_done = _count_frames(job.frames_dir)
+        frames_done = _progress_frames(job)
         return {
             "id": job.id,
             "status": job.status,
@@ -715,6 +719,22 @@ def _valid_job_id(job_id: str) -> bool:
     return len(job_id) == 32 and all(c in "0123456789abcdef" for c in job_id)
 
 
+def _progress_frames(job: Job) -> int:
+    try:
+        staged = max(
+            (path for path in job.out.glob(".frames-tmp-*") if path.is_dir()),
+            key=lambda path: path.stat().st_mtime_ns,
+            default=None,
+        )
+        if staged is not None:
+            count = _count_frames(staged)
+            if staged.is_dir():
+                return count
+    except OSError:
+        pass  # Publication can move the directory during polling.
+    return _count_frames(job.frames_dir)
+
+
 def _count_frames(frames_dir: Path) -> int:
     try:
         return sum(1 for _ in frames_dir.glob("frame_*.png"))
@@ -749,6 +769,8 @@ def _tail(path: Path, lines: int = 40) -> str:
 
 def _cleanup_partial(job: Job) -> None:
     shutil.rmtree(job.frames_dir, ignore_errors=True)
+    for staged in job.out.glob(".frames-tmp-*"):
+        shutil.rmtree(staged, ignore_errors=True)
     for name in (VIDEO_NAME, GIF_NAME, "obama_phase1.mp4",
                  "obama_phase1.gif", "metrics.json", "final_target.png",
                  "comparison.png"):

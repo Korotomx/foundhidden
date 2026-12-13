@@ -96,6 +96,12 @@ class DataDirTest(unittest.TestCase):
 
 
 class MigrationTest(unittest.TestCase):
+    def _create_sentinel(self, new: Path) -> Path:
+        sentinel = new / "runs" / "abc.migrating" / "sentinel.txt"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_text("keep", encoding="utf-8")
+        return sentinel
+
     def test_copies_runs_without_deleting_the_old_tree(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -104,9 +110,12 @@ class MigrationTest(unittest.TestCase):
             run = old / "runs" / "abc"
             run.mkdir(parents=True)
             (run / "meta.json").write_text(json.dumps({"id": "abc"}), encoding="utf-8")
+            sentinel = self._create_sentinel(new)
 
             report = migrate_legacy_runs(new, old)
 
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
+            self.assertEqual(list((new / "runs").glob("*.migrating-*")), [])
             self.assertEqual(report["copied_runs"], 1)
             self.assertTrue((new / "runs" / "abc" / "meta.json").is_file())
             self.assertTrue((old / "runs" / "abc" / "meta.json").is_file())
@@ -136,8 +145,12 @@ class MigrationTest(unittest.TestCase):
             run.mkdir(parents=True)
             (run / "meta.json").write_text("{}", encoding="utf-8")
 
-            def half_copy(source: Path, target: Path) -> None:
-                Path(target).mkdir(parents=True, exist_ok=True)
+            sentinel = self._create_sentinel(new)
+
+            def half_copy(source: Path, target: str, *, dirs_exist_ok: bool) -> None:
+                self.assertTrue(dirs_exist_ok)
+                self.assertEqual(Path(target).parent, new / "runs")
+                self.assertTrue(Path(target).name.startswith("abc.migrating-"))
                 (Path(target) / "partial").write_text("x", encoding="utf-8")
                 raise OSError("disk full")
 
@@ -145,7 +158,10 @@ class MigrationTest(unittest.TestCase):
                 "allrgb.web.jobs.shutil.copytree", side_effect=half_copy
             ):
                 report = migrate_legacy_runs(new, old)
-            self.assertTrue(report["errors"])
+            self.assertEqual(report["errors"], ["abc: disk full"])
+            self.assertEqual(report["copied_runs"], 0)
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
+            self.assertEqual(list((new / "runs").glob("*.migrating-*")), [])
             self.assertFalse((new / "runs" / "abc").exists())
             self.assertFalse((new / "migration.json").exists())
 

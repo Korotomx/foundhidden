@@ -42,6 +42,41 @@ def base_args(target: Path, out: Path) -> list[str]:
     ]
 
 
+class PosterExportTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        target = Path(tmp.name) / "target.png"
+        make_target(target)
+        self.out = target.parent / "out"
+        self.args = [
+            "--target", str(target), "--crop", "0,0,16,16", "--size", "8",
+            "--frames", "0", "--out", str(self.out),
+        ]
+
+    def test_poster_repeats_native_pixels(self) -> None:
+        result = run_cli(*self.args, "--poster-scale", "4")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with Image.open(self.out / "final_target.png") as native:
+            self.assertEqual(native.size, (8, 8))
+            expected = np.asarray(native).repeat(4, axis=0).repeat(4, axis=1)
+        with Image.open(self.out / "poster.png") as poster:
+            self.assertEqual(poster.size, (32, 32))
+            np.testing.assert_array_equal(np.asarray(poster), expected)
+
+    def test_no_poster_by_default(self) -> None:
+        result = run_cli(*self.args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.out / "poster.png").exists())
+
+    def test_invalid_poster_scale(self) -> None:
+        for scale in ("0", "-1", "65"):
+            with self.subTest(scale=scale):
+                result = run_cli(*self.args, "--poster-scale", scale)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("--poster-scale must be between 1 and 64", result.stderr)
+
+
 class OutputQualityTest(unittest.TestCase):
     def test_supersample_keeps_canvas_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

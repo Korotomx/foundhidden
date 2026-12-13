@@ -57,6 +57,8 @@ perfect matching problem, not an image filter.
 - Animation: critically damped spring + overlap-only repulsion.
 - Rendering: square cells or nearest-site Voronoi, optional supersampling.
 - Output: MP4, GIF, final PNG, source/target/final comparison, metrics JSON.
+- Sharing: optional nearest-neighbor poster PNG and seamless pingpong loops.
+- Batch: process a directory and get a contact sheet plus a JSON summary.
 
 ## Quickstart
 
@@ -86,6 +88,17 @@ foundhidden --target examples/target.png --bits 14 --size 128 \
 # 14-bit approximate (about 20-30 seconds on a GPU)
 foundhidden --target examples/target.png --bits 14 --size 128 \
       --lambda 0.5 --frames 180 --render voronoi --solver approx --out out14fast
+
+# pixel-perfect poster for sharing (nearest-neighbor, no blur)
+foundhidden --target examples/target.png --bits 12 --frames 0 \
+      --poster-scale 32 --out poster
+
+# seamless loop for GIF / short-form video
+foundhidden --target examples/target.png --bits 12 --size 64 \
+      --lambda 0.5 --frames 30 --loop pingpong --out loop
+
+# batch a directory; writes out/<stem>/ plus contact_sheet.png and batch.json
+foundhidden --target examples/ --bits 12 --size 64 --frames 0 --out batch-out
 ```
 
 `foundhidden` is the primary command. `jesen` and `obama` remain as
@@ -95,6 +108,12 @@ The assignment is cached in `out/assignment.npz` (or
 it; use `--no-cache` to force a fresh solve.
 
 `python -m allrgb` runs the same CLI from a checkout or an install.
+
+If `--target` is a directory, every supported image runs in its own
+subdirectory and the batch emits `contact_sheet.png` plus `batch.json`.
+Failures do not stop the batch; the command exits non-zero if any image
+failed. `--load` / `--save-assignment` are rejected in batch mode because a
+shared assignment path is ambiguous.
 
 ## Migrating from Jesen
 
@@ -138,8 +157,8 @@ then work in the pixel observatory:
   `~/.foundhidden/presets.json`; built-ins stay read-only. Import and export
   JSON files with validation and a rename-on-conflict policy.
 - **Preview before the wait.** A 32×32 preview updates after a short debounce,
-  with color error, movement, timing, a λ tradeoff curve, and a
-  spring/repulsion particle preview.
+  with color error, movement, timing, a λ tradeoff curve with clickable
+  thumbnails, and a spring/repulsion particle preview.
 - **See the transformation.** The result view plays the MP4 and provides
   target↔final and source↔final comparison sliders with mouse, touch, and
   keyboard support. Recent runs appear as a numbered pixel contact sheet.
@@ -228,7 +247,7 @@ distances are on a different scale, so pair it with `--lambda auto` (or
 
 | Flag | Meaning |
 | --- | --- |
-| `--target PATH` | Target image (required). |
+| `--target PATH` | Target image, or a directory for batch mode (required). |
 | `--source auto\|PATH` | `auto` = all-colors source; a path uses that image's colors. |
 | `--bits 12\|14` | Color cube size; default 12. |
 | `--size N` | Grid side; default 64 for 12-bit, 128 for 14-bit. |
@@ -238,13 +257,15 @@ distances are on a different scale, so pair it with `--lambda auto` (or
 | `--solver auto\|exact\|dense\|approx` | Default `auto`; `exact` is an alias for `auto` (dense LAP). `sparse` is rejected for photo costs. |
 | `--color-space srgb\|oklab` | Default `srgb`. |
 | `--frames N`, `--fps N` | Animation length and frame rate. |
+| `--loop off\|pingpong` | `pingpong` appends interior frames in reverse for a seamless loop. |
+| `--poster-scale N` | Export `poster.png` at N× native size (1–64), nearest-neighbor. |
 | `--render square\|voronoi` | Cell style. |
 | `--supersample N` | kdtree Voronoi supersampling; default off. |
 | `--pix-fmt yuv420p\|yuv444p` | MP4 pixel format; default `yuv420p`. |
 | `--load PATH`, `--save-assignment PATH` | Explicit assignment cache. |
 | `--no-cache` | Disable automatic cache read/write. |
 | `--report-gap` | Also solve exact and report the approximate gap. |
-| `--dry-run` | Print the plan, cache decision, and resource estimates. |
+| `--dry-run` | Print the plan, cache decision, and resource estimates; in batch mode, list targets without running. |
 
 ## Performance
 

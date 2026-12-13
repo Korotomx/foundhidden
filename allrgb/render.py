@@ -184,6 +184,7 @@ def save_static(
     final: np.ndarray,
     out_dir: Path,
     target_stem: str,
+    poster_scale: int | None = None,
 ) -> dict[str, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     size = final.shape[0]
@@ -197,4 +198,7 @@ def save_static(
     Image.fromarray(source).save(paths["source"])
     Image.fromarray(target).save(paths["target"])
     comparison_image(source, target, final).save(paths["comparison"])
+    if poster_scale is not None:
+        paths["poster"] = out_dir / "poster.png"
+        upscale(final, size * poster_scale).save(paths["poster"])
     return paths

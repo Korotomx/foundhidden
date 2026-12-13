@@ -1276,14 +1276,24 @@ function renderTradeoff(data) {
     button.dataset.lambda = String(point.lambda);
     const isCurrent = Math.abs(Number(point.lambda) - Number(data.current_lambda)) < 1e-6;
     if (isCurrent) button.classList.add("active");
+    const label = document.createElement("span");
     if (point.failed) {
       button.classList.add("failed");
       button.disabled = true;
-      button.textContent = `λ ${tradeoffLambda(point.lambda)} ×`;
+      label.textContent = `λ ${tradeoffLambda(point.lambda)} ×`;
     } else {
-      button.textContent = `λ ${tradeoffLambda(point.lambda)} · RMSE ${tradeoffNumber(point.rmse)}`;
+      if (point.thumbnail) {
+        const thumb = document.createElement("img");
+        thumb.className = "tradeoff-thumb";
+        thumb.alt = "";
+        thumb.loading = "lazy";
+        thumb.src = point.thumbnail;
+        button.append(thumb);
+      }
+      label.textContent = `λ ${tradeoffLambda(point.lambda)} · RMSE ${tradeoffNumber(point.rmse)}`;
       button.addEventListener("click", () => setLambdaFromCurve(point.lambda));
     }
+    button.append(label);
     return button;
   }));
 

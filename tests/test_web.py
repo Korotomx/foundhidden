@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import tempfile
 import time
@@ -312,6 +313,20 @@ class WebJobControlTest(unittest.TestCase):
             if self.client.get(f"/api/jobs/{job_id}").get_json()["status"] == "running":
                 break
             time.sleep(0.05)
+        out = self.manager.runs_dir / job_id / "out"
+        frames = out / "frames"
+        frames.mkdir(parents=True)
+        for i in range(2):
+            (frames / f"frame_{i:04d}.png").touch()
+        self.assertEqual(self.manager.get(job_id)["frames_done"], 2)
+        stale = out / ".frames-tmp-old"
+        stale.mkdir()
+        os.utime(stale, (1, 1))
+        staged = out / ".frames-tmp-x"
+        staged.mkdir()
+        (staged / "frame_0000.png").touch()
+        self.assertEqual(self.manager.get(job_id)["frames_done"], 1)
+
         cancel = self.client.post(
             f"/api/jobs/{job_id}/cancel", headers={"X-Jesen-Token": self.token}
         )
@@ -325,6 +340,8 @@ class WebJobControlTest(unittest.TestCase):
             time.sleep(0.1)
         self.assertEqual(status["status"], "cancelled")
         self.assertEqual(status["result"], {})
+        self.assertFalse(frames.exists())
+        self.assertEqual(list(out.glob(".frames-tmp-*")), [])
 
     def test_cancel_requires_token(self) -> None:
         first = self.create()

@@ -46,3 +46,5 @@ class Config:
     dry_run: bool = False
     force: bool = False
     physics: PhysicsParams = PhysicsParams()
+    poster_scale: int | None = None
+    loop_mode: str = "off"

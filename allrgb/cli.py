@@ -15,14 +15,16 @@ except ImportError:  # pragma: no cover - Windows has no resource module
     resource = None
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
+from . import batch
 from .animate import simulate
 from .approx import ApproxRepairError, solve_approx
-from .assign import normalized_grid, solve_assignment
+from .assign import Assignment, normalized_grid, solve_assignment
 from .cache import cache_key, load_assignment, mismatch, read_meta, save_assignment
 from .color import srgb_to_oklab
 from .colors import make_all_colors
@@ -91,6 +93,12 @@ def load_source(path: Path, size: int) -> tuple[np.ndarray, np.ndarray]:
     img = img.resize((size, size), Image.LANCZOS)
     arr = np.asarray(img, dtype=np.uint8)
     return arr, arr.reshape(-1, 3).copy()
+
+
+def relative_gap(approx_objective: float, exact_objective: float) -> float | None:
+    if exact_objective == 0:
+        return 0.0 if approx_objective == 0 else None
+    return 100.0 * (approx_objective / exact_objective - 1.0)
 
 
 def mean_movement(goal_pos: np.ndarray, size: int) -> float:
@@ -166,20 +174,29 @@ def available_ram_mb() -> float | None:
 
 
 def cache_status(cfg: Config, key: dict, auto_path: Path) -> tuple[bool, str | None, str | None]:
-    """Return (hit, path, invalid_reason) without loading the arrays."""
+    result, path, reason = _lookup_cache(cfg, key, auto_path)
+    return result is not None, path, reason
+
+
+def _lookup_cache(
+    cfg: Config, key: dict, auto_path: Path,
+) -> tuple[Assignment | None, str | None, str | None]:
+    """Keep the validated assignment so a hit needs only one array read."""
     candidate = cfg.load_assignment
     if candidate is None:
         candidate = None if cfg.no_cache else auto_path
     if candidate is None:
-        return False, None, None
+        return None, None, None
     if not candidate.exists():
-        return False, str(candidate), "missing"
+        return None, str(candidate), "missing"
     try:
-        meta = read_meta(candidate)
-    except Exception as exc:  # pragma: no cover - corrupt cache file
-        return False, str(candidate), f"unreadable ({exc})"
-    reason = mismatch(meta, key)
-    return reason is None, str(candidate), reason
+        reason = mismatch(read_meta(candidate), key)
+        if reason:
+            return None, str(candidate), reason
+        result, _ = load_assignment(candidate)
+    except Exception as exc:
+        return None, str(candidate), f"invalid cache: {exc}"
+    return result, str(candidate), None
 
 
 def peak_rss_mb() -> float:
@@ -200,7 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog=prog,
         description="FoundHidden algorithm: turn an all-colors source into a target image.",
     )
-    p.add_argument("--target", type=Path, required=True, help="target image")
+    p.add_argument("--target", type=Path, required=True, help="target image or directory")
     p.add_argument("--source", default="auto", help="auto (all colors) or a path (ticket 02)")
     p.add_argument("--bits", type=int, default=12, help="12 (4-4-4) or 14 (5-5-4)")
     p.add_argument("--size", type=int, default=None,
@@ -211,12 +228,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--move-target", type=float, default=None,
                    help="target mean squared movement for --lambda auto")
     p.add_argument("--color-space", choices=("srgb", "oklab"), default="srgb")
-    p.add_argument("--frames", type=int, default=150, help="animation frames (ticket 02)")
+    p.add_argument("--frames", type=int, default=150, help="forward animation frames")
+    p.add_argument(
+        "--loop", choices=("off", "pingpong"), default="off",
+        help="pingpong appends the interior frames in reverse order",
+    )
+    p.add_argument("--poster-scale", type=int, help="export poster.png at 1–64 times native size")
     p.add_argument("--fps", type=int, default=30, help="animation fps (ticket 02)")
     p.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output directory")
     p.add_argument("--save-assignment", type=Path, default=None,
                    help="write the assignment here (default: out/assignment[_approx].npz)")
-    p.add_argument("--load", type=Path, dest="load_assignment", default=None,
+    p.add_argument("--load", "--load-assignment", type=Path, dest="load_assignment", default=None,
                    help="load an assignment file; fails if its parameters do not match")
     p.add_argument("--no-cache", action="store_true",
                    help="disable automatic assignment cache read/write")
@@ -236,9 +258,29 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _publish_frames(staged: Path, destination: Path, replace_existing: bool) -> None:
+    if not replace_existing:
+        os.replace(staged, destination)
+        return
+
+    backup = destination.with_name(f"frames.bak-{uuid.uuid4().hex}")
+    os.replace(destination, backup)
+    try:
+        os.replace(staged, destination)
+    except OSError:
+        os.replace(backup, destination)
+        raise
+    shutil.rmtree(backup)
+
+
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
+    if args.target.is_dir():
+        if args.load_assignment or args.save_assignment:
+            parser.error("batch mode cannot share --load/--load-assignment or --save-assignment")
+        return batch.run_batch(args, raw_argv)
 
     if not args.target.exists():
         parser.error(f"target not found: {args.target}")
@@ -260,6 +302,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"source not found: {args.source}")
     if args.frames < 0 or args.fps < 1:
         parser.error("frames must be non-negative and fps positive")
+    if args.poster_scale is not None and not 1 <= args.poster_scale <= 64:
+        parser.error("--poster-scale must be between 1 and 64")
     if args.supersample < 1:
         args.supersample = 1
     lambda_auto = str(args.lam).lower() == "auto"
@@ -306,6 +350,8 @@ def main(argv: list[str] | None = None) -> int:
         lambda_auto=lambda_auto,
         move_target=args.move_target,
         frames=args.frames,
+        loop_mode=args.loop,
+        poster_scale=args.poster_scale,
         fps=args.fps,
         out=args.out,
         solver=solver_arg,
@@ -338,9 +384,9 @@ def main(argv: list[str] | None = None) -> int:
     n = cfg.size * cfg.size
     available = 4096 if cfg.bits == 12 else 16384
     matrix_mb = n * n * 8 / 1e6
-    estimated_lap_min = 20.9 * (n / 4096) ** 3 / 60
+    exact_min = 20.9 * (n / 4096) ** 3 / 60
     # Measured 4.18 GB at 16k; the factor 2 covers solver workspace/copies.
-    estimated_peak_mb = matrix_mb * 2 + 300
+    exact_mb = matrix_mb * 2 + 300
     auto_cache = cfg.out / (
         "assignment.npz" if solver_family == "exact" else "assignment_approx.npz"
     )
@@ -350,13 +396,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     if cfg.load_assignment is not None and not cfg.load_assignment.exists():
         parser.error(f"assignment cache not found: {cfg.load_assignment}")
-    cache_hit, cache_path, cache_reason = cache_status(cfg, key, auto_cache)
+    cached, cache_path, cache_reason = _lookup_cache(cfg, key, auto_cache)
+    if cfg.load_assignment is not None and cache_reason is not None:
+        parser.error(f"assignment cache mismatch: {cache_reason}")
+    cache_hit = cached is not None
+    report_gap = args.report_gap and solver_family == "approx"
     if cache_hit:
-        estimated_lap_min = 0.0
-        estimated_peak_mb = 500.0
+        estimated_lap_min, estimated_peak_mb = (exact_min, exact_mb) if report_gap else (0.0, 500.0)
     elif solver_family == "approx":
         estimated_lap_min = 0.5
-        estimated_peak_mb = min(estimated_peak_mb, 3500.0)
+        estimated_peak_mb = min(exact_mb, 3500.0)
+        if report_gap:
+            estimated_lap_min += exact_min
+            estimated_peak_mb = max(estimated_peak_mb, exact_mb)
+    else:
+        estimated_lap_min, estimated_peak_mb = exact_min, exact_mb
+    display_lap_min = round(estimated_lap_min, 2)
+    if report_gap and display_lap_min == 0:
+        display_lap_min = estimated_lap_min
     if cfg.dry_run:
         print(json.dumps({
             "bits": cfg.bits,
@@ -375,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
             "pix_fmt": cfg.pix_fmt,
             "render_workers": -1,
             "cost_matrix_mb": round(matrix_mb, 1),
-            "estimated_lap_min": round(estimated_lap_min, 2),
+            "estimated_lap_min": display_lap_min,
             "estimated_peak_mb": round(estimated_peak_mb, 0),
             "cache_hit": cache_hit,
             "cache_path": cache_path,
@@ -387,7 +444,7 @@ def main(argv: list[str] | None = None) -> int:
         lambda_=lam,
         lambda_mode=lambda_info["lambda_mode"],
         cache_hit=cache_hit,
-        estimated_lap_min=round(estimated_lap_min, 2),
+        estimated_lap_min=display_lap_min,
     )
     free_mb = available_ram_mb()
     if free_mb is not None and estimated_peak_mb > free_mb * 0.9 and not cfg.force:
@@ -409,27 +466,14 @@ def main(argv: list[str] | None = None) -> int:
             "available_colors": int(len(np.unique(colors, axis=0))),
         }
 
-    if cfg.load_assignment is not None and cache_reason is not None:
-        parser.error(f"assignment cache mismatch: {cache_reason}")
-
     approx_info: dict = {}
     gap_info: dict = {}
-    if cache_hit:
-        result, _ = load_assignment(Path(cache_path))
+    if cached is not None:
+        result = cached
         lap_s = 0.0
         if cfg.save_assignment is not None:
             save_assignment(cfg.save_assignment, result, key)
             cache_path = str(cfg.save_assignment)
-        if args.report_gap and solver_family == "approx":
-            exact = solve_assignment(
-                colors, target, lam, solver=cfg.solver,
-                color_space=cfg.color_space,
-            )
-            gap = 100.0 * (result.objective / exact.objective - 1.0)
-            gap_info = {
-                "exact_objective": float(exact.objective),
-                "gap_percent": float(gap),
-            }
     else:
         if solver_family == "approx":
             try:
@@ -446,16 +490,6 @@ def main(argv: list[str] | None = None) -> int:
                     f"({approx_info['fallback_reason']}); this run will be slower",
                     file=sys.stderr,
                 )
-            if args.report_gap:
-                exact = solve_assignment(
-                    colors, target, lam, solver=cfg.solver,
-                    color_space=cfg.color_space,
-                )
-                gap = 100.0 * (result.objective / exact.objective - 1.0)
-                gap_info = {
-                    "exact_objective": float(exact.objective),
-                    "gap_percent": float(gap),
-                }
         else:
             lap_started = time.perf_counter()
             result = solve_assignment(
@@ -467,6 +501,15 @@ def main(argv: list[str] | None = None) -> int:
         if not cfg.no_cache or cfg.save_assignment is not None:
             save_assignment(save_to, result, key)
             cache_path = str(save_to)
+    if report_gap:
+        exact = solve_assignment(
+            colors, target, lam, solver=cfg.solver,
+            color_space=cfg.color_space,
+        )
+        gap = relative_gap(float(result.objective), float(exact.objective))
+        gap_info = {"exact_objective": float(exact.objective), "gap_percent": gap}
+        if gap is None:
+            gap_info["gap_note"] = "exact objective is zero; relative gap undefined"
     emit_progress(
         "assigned",
         lap_s=round(lap_s, 3),
@@ -474,7 +517,9 @@ def main(argv: list[str] | None = None) -> int:
         cache_hit=cache_hit,
         solver=solver_family,
     )
-    paths = save_static(source, target, result.final_img, cfg.out, cfg.target.stem)
+    paths = save_static(
+        source, target, result.final_img, cfg.out, cfg.target.stem, poster_scale=cfg.poster_scale,
+    )
     emit_progress("static")
 
     src_pos = normalized_grid(cfg.size)
@@ -490,13 +535,8 @@ def main(argv: list[str] | None = None) -> int:
     render_s = 0.0
     render_stats: dict = {}
     if cfg.frames > 0:
-        if cfg.keep_frames:
-            frames_dir = cfg.out / "frames"
-            if frames_dir.exists():
-                shutil.rmtree(frames_dir)
-        else:
-            frames_dir = Path(tempfile.mkdtemp(prefix="foundhidden_frames_"))
-        try:
+        with tempfile.TemporaryDirectory(dir=cfg.out, prefix=".frames-tmp-") as tmp:
+            frames_dir = Path(tmp)
             emit_progress("simulate", frames=cfg.frames)
             traj = simulate(src_pos, result.goal_pos, cfg.frames, cfg.physics)
             emit_progress("rendering", frames=cfg.frames)
@@ -536,15 +576,44 @@ def main(argv: list[str] | None = None) -> int:
                     f"({render_s * 1000 / frames_written:.0f} ms/frame); {hint}",
                     file=sys.stderr,
                 )
+            if cfg.loop_mode == "pingpong" and cfg.frames > 2:
+                for src_idx in range(cfg.frames - 2, 0, -1):
+                    shutil.copyfile(
+                        frames_dir / f"frame_{src_idx:04d}.png",
+                        frames_dir / f"frame_{frames_written:04d}.png",
+                    )
+                    frames_written += 1
+
             emit_progress("encoding", frames=frames_written)
             encode_mp4(
                 frames_dir, cfg.out / VIDEO_NAME, cfg.fps,
                 pix_fmt=cfg.pix_fmt,
             )
             encode_gif(frames_dir, cfg.out / GIF_NAME, cfg.fps)
-        finally:
-            if not cfg.keep_frames:
-                shutil.rmtree(frames_dir, ignore_errors=True)
+            if cfg.keep_frames:
+                destination = cfg.out / "frames"
+                replace_existing = destination.is_symlink() or destination.exists()
+                if replace_existing:
+                    if (
+                        destination.is_symlink()
+                        or not destination.is_dir()
+                        or any(
+                            entry.is_symlink() or not entry.is_file()
+                            or not entry.match("frame_*.png")
+                            for entry in destination.iterdir()
+                        )
+                    ):
+                        print(
+                            f"error: refusing to replace {destination}: expected a "
+                            "directory containing only regular frame_*.png files",
+                            file=sys.stderr,
+                        )
+                        return 1
+                try:
+                    _publish_frames(frames_dir, destination, replace_existing)
+                except OSError as exc:
+                    print(f"error: failed to publish frames to {destination}: {exc}", file=sys.stderr)
+                    return 1
 
     metrics = {
         "mse": result.mse,
@@ -562,6 +631,7 @@ def main(argv: list[str] | None = None) -> int:
         "approx_fallback_reason": approx_info.get("fallback_reason"),
         "exact_objective": gap_info.get("exact_objective"),
         "objective_gap_percent": gap_info.get("gap_percent"),
+        **({"gap_note": gap_info["gap_note"]} if "gap_note" in gap_info else {}),
         "n": n,
         "bits": cfg.bits,
         "size": cfg.size,
@@ -573,7 +643,9 @@ def main(argv: list[str] | None = None) -> int:
         "subset": meta["subset"],
         "available_colors": meta["available_colors"],
         "source": cfg.source,
-        "frames": frames_written,
+        "frames": cfg.frames,
+        "loop": cfg.loop_mode,
+        "output_frames": frames_written,
         "fps": cfg.fps,
         "movement": movement,
         "movement_median": movement_median,
@@ -602,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         "render_fallback": render_stats.get("fallback", 0),
         "render_s": round(render_s, 3),
-        "render_ms_per_frame": round(render_s * 1000 / frames_written, 2) if frames_written else 0.0,
+        "render_ms_per_frame": round(render_s * 1000 / cfg.frames, 2) if cfg.frames else 0.0,
         "elapsed_s": round(time.perf_counter() - started, 3),
     }
     (cfg.out / "metrics.json").write_text(

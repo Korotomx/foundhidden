@@ -6,10 +6,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
+
+from allrgb.cache import load_assignment, validate_assignment
+from allrgb.cli import cache_status
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "obama.py"
@@ -42,6 +47,118 @@ def base_args(target: Path, out: Path, lam: str = "0.5") -> list[str]:
 
 
 class AssignmentCacheTest(unittest.TestCase):
+    def test_stripped_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "target.png"
+            make_target(target)
+            out = Path(tmp) / "out"
+            args = base_args(target, out)
+            first = run_cli(*args)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            path = out / "assignment.npz"
+            original, meta = load_assignment(path)
+            self.assertIsNone(validate_assignment(path, meta))
+
+            np.savez(path, meta=json.dumps(meta))
+            self.assertIn("target_to_color", validate_assignment(path, meta))
+            with self.assertRaisesRegex(ValueError, "target_to_color"):
+                load_assignment(path)
+            cfg = SimpleNamespace(load_assignment=None, no_cache=False)
+            hit, candidate, reason = cache_status(cfg, {"size": 16}, path)
+            self.assertFalse(hit)
+            self.assertEqual(candidate, str(path))
+            self.assertRegex(reason, "^invalid cache: .*target_to_color")
+
+            explicit = run_cli(*args, "--load-assignment", str(path))
+            self.assertNotEqual(explicit.returncode, 0)
+            self.assertIn("target_to_color", explicit.stderr)
+            self.assertNotIn("Traceback", explicit.stderr)
+
+            retry = run_cli(*args)
+            self.assertEqual(retry.returncode, 0, retry.stderr)
+            metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+            self.assertFalse(metrics["cache_hit"])
+            self.assertEqual(metrics["cache_invalid_reason"], reason)
+            rebuilt, _ = load_assignment(path)
+            np.testing.assert_array_equal(rebuilt.final_img, original.final_img)
+
+    def test_invalid_members(self) -> None:
+        meta = {"size": 2, "mse": 0, "objective": 0}
+        valid = dict(meta=json.dumps(meta), target_to_color=np.arange(4),
+                     goal_pos=np.zeros((4, 2)), final_img=np.zeros((2, 2, 3), np.uint8))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "assignment.npz"
+            for name, values in {
+                "meta": ["[]", "{}", "bad json"],
+                "target_to_color": [np.arange(3), np.arange(4.0), [-1, 1, 2, 3],
+                                    [0, 1, 2, 4], [0, 1, 1, 3]],
+                "goal_pos": [np.zeros((2, 4)), np.full((4, 2), np.nan),
+                             np.full((4, 2), 1e100)],
+                "final_img": [np.zeros((2, 2), np.uint8), np.zeros((2, 2, 3))],
+            }.items():
+                for value in values:
+                    with self.subTest(name=name, value=value):
+                        np.savez(path, **{**valid, name: value})
+                        self.assertTrue(validate_assignment(path, meta))
+                        with self.assertRaisesRegex(ValueError, name):
+                            load_assignment(path)
+
+    def test_raw_zip_members(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "target.png"
+            make_target(target)
+            out = Path(tmp) / "out"
+            args = base_args(target, out)
+            first = run_cli(*args)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            path = out / "assignment.npz"
+            original, meta = load_assignment(path)
+            with zipfile.ZipFile(path) as archive:
+                members = {key: archive.read(key) for key in archive.namelist()}
+            for name in ("target_to_color", "goal_pos", "final_img", "meta"):
+                with self.subTest(name=name):
+                    with zipfile.ZipFile(path, "w") as archive:
+                        for key, raw in members.items():
+                            archive.writestr(key, b"not an npy file" if key == f"{name}.npy" else raw)
+                    reason = f"{name} is not an array"
+                    self.assertIn(reason, validate_assignment(path, meta))
+                    with self.assertRaisesRegex(ValueError, reason):
+                        load_assignment(path)
+                    explicit = run_cli(*args, "--load-assignment", str(path))
+                    self.assertNotEqual(explicit.returncode, 0)
+                    self.assertIn(reason, explicit.stderr)
+                    self.assertNotIn("Traceback", explicit.stderr)
+                    retry = run_cli(*args)
+                    self.assertEqual(retry.returncode, 0, retry.stderr)
+                    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+                    self.assertFalse(metrics["cache_hit"])
+                    self.assertIn(reason, metrics["cache_invalid_reason"])
+                    rebuilt, _ = load_assignment(path)
+                    np.testing.assert_array_equal(rebuilt.final_img, original.final_img)
+
+    def test_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "assignment.npz"
+            arrays = dict(target_to_color=np.arange(1), goal_pos=np.zeros((1, 2)),
+                          final_img=np.zeros((1, 1, 3), np.uint8))
+            valid = dict(size=1, mse=0.5, objective=1.5, greedy_mse=2.0)
+            for name, value in (("mse", np.nan), ("objective", np.nan), ("greedy_mse", np.inf),
+                                ("mse", None), ("objective", None)):
+                with self.subTest(name=name, value=value):
+                    meta = valid.copy()
+                    if value is None:
+                        del meta[name]
+                    else:
+                        meta[name] = value
+                    np.savez(path, meta=json.dumps(meta), **arrays)
+                    self.assertIn(name, validate_assignment(path, meta))
+                    with self.assertRaisesRegex(ValueError, name):
+                        load_assignment(path)
+            for greedy in (None, 2.0):
+                np.savez(path, meta=json.dumps(dict(valid, greedy_mse=greedy)), **arrays)
+                result, _ = load_assignment(path)
+                self.assertEqual((result.mse, result.objective, result.greedy_mse), (0.5, 1.5, greedy))
+
     def test_reuses_assignment_on_second_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

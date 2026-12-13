@@ -1,6 +1,7 @@
 """Tests for the 32x32 preview API and service."""
 from __future__ import annotations
 
+import base64
 import io
 import json
 import tempfile
@@ -129,10 +130,16 @@ class PreviewApiTest(unittest.TestCase):
             self.assertFalse(point["failed"])
             self.assertIn("movement", point)
             self.assertIn("rmse", point)
+            self.assertTrue(point["thumbnail"].startswith("data:image/png;base64,"))
+        encoded = payload["points"][0]["thumbnail"].split(",", 1)[1]
+        with Image.open(io.BytesIO(base64.b64decode(encoded))) as thumbnail:
+            thumbnail.load()
+            self.assertEqual(thumbnail.size, (32, 32))
         self.assertFalse(payload["cached"])
 
         second = self.post_tradeoff().get_json()
         self.assertTrue(second["cached"])
+        self.assertEqual(second["points"], payload["points"])
         self.assertEqual(second["elapsed_ms"], 0.0)
         self.assertGreater(second["compute_ms"], 0)
 

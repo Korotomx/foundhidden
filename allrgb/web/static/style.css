@@ -849,6 +849,11 @@ main {
 }
 
 .tradeoff-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
   min-height: 32px;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
@@ -860,7 +865,15 @@ main {
   cursor: pointer;
 }
 
-.tradeoff-chip:hover:not(:disabled) {
+.tradeoff-thumb {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.tradeoff-chip:hover:not(:disabled):not(.active) {
   border-color: var(--cyan);
   color: var(--cyan);
 }

@@ -5,13 +5,16 @@ import itertools
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from scipy.spatial.distance import cdist
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from allrgb.assign import normalized_grid, solve_assignment  # noqa: E402
+from allrgb.assign import build_cost, normalized_grid, solve_assignment  # noqa: E402
+from allrgb.color import color_features  # noqa: E402
 
 
 def brute_force_cost(cost: np.ndarray) -> float:
@@ -21,6 +24,24 @@ def brute_force_cost(cost: np.ndarray) -> float:
 
 
 class AssignmentSeamTest(unittest.TestCase):
+    def test_build_cost_skips_position_distances_at_zero_weight(self) -> None:
+        rng = np.random.default_rng(42)
+        colors = rng.integers(0, 256, size=(4, 3), dtype=np.uint8)
+        target = rng.integers(0, 256, size=(2, 2, 3), dtype=np.uint8)
+        t = color_features(target.reshape(-1, 3), "srgb")
+        c = color_features(colors, "srgb")
+        pos = normalized_grid(2)
+
+        for lam, calls in [(0, 1), (0.5, 2)]:
+            with self.subTest(lam=lam):
+                expected = cdist(t, c, metric="sqeuclidean")
+                expected += lam * cdist(pos, pos, metric="sqeuclidean")
+                with patch("allrgb.assign.cdist", wraps=cdist) as mocked:
+                    actual = build_cost(colors, target, lam)
+                self.assertEqual(mocked.call_count, calls)
+                self.assertEqual(actual.dtype, np.float64)
+                np.testing.assert_array_equal(actual, expected)
+
     def test_matches_brute_force_on_small_instance(self) -> None:
         rng = np.random.default_rng(1234)
         size = 3

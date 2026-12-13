@@ -285,6 +285,7 @@ class PreviewService:
                     "mse": float(result.mse),
                     "rmse": math.sqrt(float(result.mse)),
                     "movement": movement,
+                    "thumbnail": _data_url(result.final_img),
                     "elapsed_ms": round(
                         (time.perf_counter() - point_started) * 1000, 1
                     ),

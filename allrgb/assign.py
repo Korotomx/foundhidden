@@ -77,14 +77,16 @@ def build_cost(
 
     if n <= 8192:
         cost = cdist(t, c, metric="sqeuclidean")
-        cost += lam * cdist(tgt_pos, src_pos, metric="sqeuclidean")
+        if lam:
+            cost += lam * cdist(tgt_pos, src_pos, metric="sqeuclidean")
         return cost
 
     cost = np.empty((n, n), dtype=np.float64)
     for start in range(0, n, chunk):
         end = min(n, start + chunk)
         block = cdist(t[start:end], c, metric="sqeuclidean")
-        block += lam * cdist(tgt_pos[start:end], src_pos, metric="sqeuclidean")
+        if lam:
+            block += lam * cdist(tgt_pos[start:end], src_pos, metric="sqeuclidean")
         cost[start:end] = block
     return cost
 
