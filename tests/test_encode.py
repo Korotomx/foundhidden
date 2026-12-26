@@ -50,7 +50,7 @@ def write_executable(path: Path, text: str) -> None:
 class FFmpegResolutionTest(unittest.TestCase):
     def test_environment_override_wins(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            custom = Path(tmp) / "my-ffmpeg"
+            custom = Path(tmp) / "my-ffmpeg.exe"
             write_executable(custom, "#!/bin/sh\n")
             with patch.dict(
                 os.environ, {"FOUNDHIDDEN_FFMPEG": str(custom)}, clear=True
@@ -60,13 +60,13 @@ class FFmpegResolutionTest(unittest.TestCase):
     def test_relative_override_resolves_to_absolute(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            custom = root / "my-ffmpeg"
+            custom = root / "my-ffmpeg.exe"
             write_executable(custom, "#!/bin/sh\n")
             old_cwd = Path.cwd()
             os.chdir(root)
             try:
                 with patch.dict(
-                    os.environ, {"FOUNDHIDDEN_FFMPEG": "./my-ffmpeg"}, clear=True
+                    os.environ, {"FOUNDHIDDEN_FFMPEG": "./my-ffmpeg.exe"}, clear=True
                 ), patch(
                     "allrgb.encode.shutil.which", return_value="/usr/bin/ffmpeg"
                 ):
@@ -176,6 +176,8 @@ class CLIFFmpegErrorTest(unittest.TestCase):
         self.assertFalse((self.out / "metrics.json").exists())
 
     def test_relative_override_is_actually_executed(self) -> None:
+        if os.name == "nt":
+            self.skipTest("POSIX shell wrapper")
         real = shutil.which("ffmpeg")
         if real is None:
             self.skipTest("system ffmpeg unavailable")
@@ -202,6 +204,7 @@ class CLIFFmpegErrorTest(unittest.TestCase):
         result = run_cli(*self.args(batch_dir, batch_out), env=self.env)
         self.assertEqual(result.returncode, 1)
         self.assertIn("FAILED", result.stdout)
+        self.assertIn("error:", result.stderr)
         summary = json.loads((batch_out / "batch.json").read_text(encoding="utf-8"))
         self.assertEqual(summary["failed"], 1)
         self.assertEqual(summary["ok"], 0)

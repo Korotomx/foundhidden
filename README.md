@@ -10,6 +10,42 @@ place.
 
 **Version 3.1.0** — see [CHANGELOG.md](CHANGELOG.md).
 
+## Run it
+
+### Without the command line
+
+1. Download this repository (**Code → Download ZIP**) and extract it.
+2. Start the app:
+   - **Windows:** double-click `start.bat`
+   - **macOS:** double-click `start.command`
+   - **Linux:** run `./start.sh`
+3. The first launch installs [uv](https://docs.astral.sh/uv/) if needed, sets
+   up the local dependencies, starts the web UI, and opens
+   <http://127.0.0.1:8765/> in your browser. Drop an image into **Target**
+   (optionally another into **Source**) and press **Start**. Later launches
+   reuse the environment and open directly.
+
+No preinstalled Python or ffmpeg is required: uv manages Python, and the
+`[ffmpeg]` extra supplies a bundled encoder fallback when system ffmpeg is
+absent. The first launch needs internet access. Everything runs locally in
+`~/.foundhidden/`; images are never uploaded anywhere.
+
+On Windows, allow the downloaded script if PowerShell or Windows shows a
+security prompt (or run `start.bat` from a terminal). If startup fails, the
+window stays open with the error; check internet access and rerun. On WSL, open
+the printed local URL in the Windows browser if it does not open automatically.
+
+### Terminal one-liner
+
+Once published to PyPI, users with [uv](https://docs.astral.sh/uv/) can run:
+
+```bash
+uvx --from "allrgb-foundhidden[web,ffmpeg]" foundhidden-web --open
+```
+
+From a checkout, `./start.sh` does the same. Extra arguments pass through to
+`foundhidden-web`, for example `./start.sh --port 9000 --data-dir ~/.foundhidden`.
+
 ## Gallery
 
 **The Starry Night → Café Terrace at Night** — painting-to-painting conversion,
@@ -32,37 +68,6 @@ simulation frames (4 s at 30 fps).
 | Local web UI — pixel observatory | Result observation view |
 | --- | --- |
 | <img src="docs/assets/web-ui.png" width="360" alt="Local web UI"> | <img src="docs/assets/result-view.png" width="360" alt="Result observation view"> |
-
-## Run it
-
-### Without the command line
-
-1. Download this repository (**Code → Download ZIP**) and extract it.
-2. Start the app:
-   - **Windows:** double-click `start.bat`
-   - **macOS:** double-click `start.command`
-   - **Linux:** run `./start.sh`
-3. The first launch installs [uv](https://docs.astral.sh/uv/) if needed, sets
-   up the local dependencies, starts the web UI, and opens
-   <http://127.0.0.1:8765/> in your browser. Drop an image into **Target**
-   (optionally another into **Source**) and press **Start**. Later launches
-   reuse the environment and open directly.
-
-No preinstalled Python or ffmpeg is required: uv manages Python, and the
-`[ffmpeg]` extra supplies a bundled encoder fallback when system ffmpeg is
-absent. The first launch needs internet access. Everything runs locally in
-`~/.foundhidden/`; images are never uploaded anywhere.
-
-### Terminal one-liner
-
-Once published to PyPI, users with [uv](https://docs.astral.sh/uv/) can run:
-
-```bash
-uvx --from "allrgb-foundhidden[web,ffmpeg]" foundhidden-web --open
-```
-
-From a checkout, `./start.sh` does the same. Extra arguments pass through to
-`foundhidden-web`, for example `./start.sh --port 9000 --data-dir ~/.foundhidden`.
 
 ## Web UI
 
@@ -94,7 +99,9 @@ the tab is hidden.
 ## CLI
 
 The web launchers cover everyday use. The command line is for scripts and
-batch runs:
+batch runs. With uv, prefix commands with
+`uvx --from "allrgb-foundhidden[web,ffmpeg]"`; or install
+`allrgb-foundhidden[web,ffmpeg]` into a Python environment.
 
 ```bash
 # 12-bit exact animation with Voronoi cells

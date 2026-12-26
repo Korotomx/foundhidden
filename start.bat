@@ -28,8 +28,13 @@ if not defined UV goto uv_failed
 "%UV%" run --isolated --extra web --extra ffmpeg python -m allrgb.web --open %*
 set "RC=%ERRORLEVEL%"
 popd >nul 2>nul
-if not "%RC%"=="0" call :maybe_pause
+if not "%RC%"=="0" call :run_failed
 exit /b %RC%
+
+:run_failed
+echo error: FoundHidden failed to start. Check network access and the output above, then rerun this file.
+call :maybe_pause
+exit /b 0
 
 :uv_failed
 echo error: uv installation failed. Install uv from https://docs.astral.sh/uv/ and run this file again.

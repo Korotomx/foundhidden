@@ -85,7 +85,9 @@ def run_batch(args: argparse.Namespace, raw_argv: list[str]) -> int:
         if result.returncode:
             status = "FAILED"
             if result.stderr.strip():
-                status += f": {result.stderr.strip().splitlines()[-1]}"
+                last_error = result.stderr.strip().splitlines()[-1]
+                status += f": {last_error}"
+                print(f"error: {image.name}: {last_error}", file=sys.stderr)
         print(f"{image.name} -> {out} | {status}", flush=True)
         metrics = out / "metrics.json"
         records.append({

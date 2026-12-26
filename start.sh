@@ -49,4 +49,11 @@ if [ -z "$UV" ]; then
   exit 1
 fi
 
-exec "$UV" run --isolated --extra web --extra ffmpeg python -m allrgb.web --open "$@"
+set +e
+"$UV" run --isolated --extra web --extra ffmpeg python -m allrgb.web --open "$@"
+status=$?
+set -e
+if [ "$status" -ne 0 ]; then
+  echo "error: FoundHidden failed to start (exit $status). Check network access and the output above, then rerun this script." >&2
+fi
+exit "$status"

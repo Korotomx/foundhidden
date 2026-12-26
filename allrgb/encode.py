@@ -19,8 +19,15 @@ def _missing_message() -> str:
     )
 
 
+_WINDOWS_EXECUTABLE_SUFFIXES = {".exe", ".com", ".bat", ".cmd"}
+
+
 def _is_executable_file(path: Path) -> bool:
-    return path.is_file() and (os.name == "nt" or os.access(path, os.X_OK))
+    if not path.is_file():
+        return False
+    if os.name == "nt":
+        return path.suffix.lower() in _WINDOWS_EXECUTABLE_SUFFIXES
+    return os.access(path, os.X_OK)
 
 
 def _resolve_override(value: str) -> str:

@@ -5,7 +5,7 @@
 ```bash
 python -m venv .venv
 . .venv/bin/activate
-pip install -e '.[web,dev]'
+pip install -e '.[web,dev,ffmpeg]'
 
 # optional GPU Sinkhorn
 pip install -e '.[gpu]'
