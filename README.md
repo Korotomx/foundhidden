@@ -58,21 +58,18 @@ The original video and related work are listed in
 
 ## Gallery
 
-| The Starry Night — comparison | The Starry Night — Voronoi |
+| The Starry Night → Café Terrace at Night — comparison | The Starry Night → Café Terrace at Night — Voronoi |
 | --- | --- |
-| ![Starry Night comparison](docs/assets/example_starry_comparison.png) | ![Starry Night Voronoi animation](docs/assets/example_starry.gif) |
-
-| Café Terrace at Night — comparison | Café Terrace at Night — Voronoi |
-| --- | --- |
-| ![Café Terrace comparison](docs/assets/example_cafe_comparison.png) | ![Café Terrace Voronoi animation](docs/assets/example_cafe.gif) |
+| ![Starry Night to Café Terrace comparison](docs/assets/example_starry_to_cafe_comparison.png) | ![Starry Night to Café Terrace Voronoi animation](docs/assets/example_starry_to_cafe.gif) |
 
 | Local web UI — pixel observatory | Result observation view |
 | --- | --- |
 | ![Local web UI](docs/assets/web-ui.png) | ![Result observation view](docs/assets/result-view.png) |
 
-Both painting examples are rendered at 12-bit / 64×64 with Voronoi cells over
-120 simulation frames (4 s at 30 fps): Vincent van Gogh, *The Starry Night*
-(1889) and *Café Terrace at Night* (1888), public domain. The Quickstart below
+A painting-to-painting conversion: Vincent van Gogh's *The Starry Night*
+(1889) provides the source colors and *Café Terrace at Night* (1888) is the
+target, rendered at 12-bit / 64×64 with Voronoi cells over 120 simulation
+frames (4 s at 30 fps). Both paintings are public domain. The Quickstart below
 still uses the deterministic synthetic `examples/target.png` for checked-in
 reproducibility.
 
@@ -397,8 +394,8 @@ Code is MIT licensed; see [LICENSE](LICENSE). The example image `examples/target
 and the generated stills/clips are derived from the repository's deterministic
 examples and public-domain paintings.
 
-The two painting examples are public-domain works by Vincent van Gogh, sourced
-from Wikimedia Commons:
+The gallery conversion uses two public-domain works by Vincent van Gogh,
+sourced from Wikimedia Commons:
 
 - *The Starry Night* (1889):
   <https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg>
