@@ -55,17 +55,27 @@ The original video and related work are listed in
 12-bit / 64×64, Voronoi animation over 120 simulation frames (4 s at 30 fps).
 
 <p>
-  <img src="docs/assets/example_starry_to_cafe_comparison.png" width="560" alt="Starry Night to Café Terrace comparison">
-  <img src="docs/assets/example_starry_to_cafe.gif" width="260" alt="Starry Night to Café Terrace Voronoi animation">
+  <img src="docs/assets/example_starry_to_cafe_comparison.png" width="520" alt="Starry Night to Café Terrace comparison">
+  <img src="docs/assets/example_starry_to_cafe.gif" width="240" alt="Starry Night to Café Terrace Voronoi animation">
+</p>
+
+**The Great Wave off Kanagawa → South Wind, Clear Sky (Red Fuji)** —
+painting-to-painting conversion, 12-bit / 64×64, Voronoi animation over 120
+simulation frames (4 s at 30 fps).
+
+<p>
+  <img src="docs/assets/example_wave_to_fuji_comparison.png" width="520" alt="Great Wave to Red Fuji comparison">
+  <img src="docs/assets/example_wave_to_fuji.gif" width="240" alt="Great Wave to Red Fuji Voronoi animation">
 </p>
 
 | Local web UI — pixel observatory | Result observation view |
 | --- | --- |
-| <img src="docs/assets/web-ui.png" width="380" alt="Local web UI"> | <img src="docs/assets/result-view.png" width="380" alt="Result observation view"> |
+| <img src="docs/assets/web-ui.png" width="360" alt="Local web UI"> | <img src="docs/assets/result-view.png" width="360" alt="Result observation view"> |
 
-Vincent van Gogh's *The Starry Night* (1889) provides the source colors and
-*Café Terrace at Night* (1888) is the target; both paintings are public domain.
-The Quickstart below still uses the deterministic synthetic
+The gallery pairs are public-domain paintings: Vincent van Gogh's *The Starry
+Night* (1889) and *Café Terrace at Night* (1888), and Katsushika Hokusai's
+*The Great Wave off Kanagawa* (c. 1831) and *South Wind, Clear Sky* / *Red
+Fuji* (c. 1831). The Quickstart below still uses the deterministic synthetic
 `examples/target.png` for checked-in reproducibility.
 
 ## Quickstart
@@ -389,13 +399,17 @@ Code is MIT licensed; see [LICENSE](LICENSE). The example image `examples/target
 and the generated stills/clips are derived from the repository's deterministic
 examples and public-domain paintings.
 
-The gallery conversion uses two public-domain works by Vincent van Gogh,
-sourced from Wikimedia Commons:
+The gallery conversions use public-domain works sourced from Wikimedia
+Commons:
 
-- *The Starry Night* (1889):
+- Vincent van Gogh, *The Starry Night* (1889):
   <https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg>
-- *Café Terrace at Night* (1888):
+- Vincent van Gogh, *Café Terrace at Night* (1888):
   <https://commons.wikimedia.org/wiki/File:Vincent_Willem_van_Gogh_-_Cafe_Terrace_at_Night_(Yorck).jpg>
+- Katsushika Hokusai, *The Great Wave off Kanagawa* (c. 1831):
+  <https://commons.wikimedia.org/wiki/File:Great_Wave_off_Kanagawa2.jpg>
+- Katsushika Hokusai, *South Wind, Clear Sky* / *Red Fuji* (c. 1831):
+  <https://commons.wikimedia.org/wiki/File:Red_Fuji_southern_wind_clear_morning.jpg>
 
 The original video, its narration, and its visuals belong to LEMMiNO. This
 project is an independent implementation of the described mechanism and does
