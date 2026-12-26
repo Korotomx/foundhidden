@@ -68,8 +68,12 @@ def check_wheel_metadata(path: Path) -> list[str]:
     metadata = read_member(path, ".dist-info/METADATA")
     if "Name: allrgb-foundhidden" not in metadata:
         errors.append("METADATA is missing the distribution name")
-    if "Version: 3.0.0" not in metadata:
-        errors.append("METADATA is missing version 3.0.0")
+    if "Version: 3.1.0" not in metadata:
+        errors.append("METADATA is missing version 3.1.0")
+    if "Provides-Extra: ffmpeg" not in metadata:
+        errors.append("METADATA is missing the ffmpeg extra")
+    if 'imageio-ffmpeg>=0.5; extra == "ffmpeg"' not in metadata:
+        errors.append("METADATA is missing the optional imageio-ffmpeg dependency")
     entry_points = read_member(path, ".dist-info/entry_points.txt")
     for name in ENTRY_POINTS:
         if f"{name} =" not in entry_points:

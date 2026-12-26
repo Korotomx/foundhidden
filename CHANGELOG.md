@@ -3,10 +3,16 @@
 All notable changes to FoundHidden are recorded here. The project was formerly
 published as the Jesen / allrgb tool.
 
-## Unreleased
+## 3.1.0 — 2026-12-27
 
 ### Added
 
+- One-step launchers (`start.bat`, `start.command`, `start.sh`) that install
+  uv when needed, sync the local checkout with `web` + `ffmpeg` extras, start
+  the web UI, and open the browser.
+- Optional `[ffmpeg]` extra backed by `imageio-ffmpeg`, with `ffmpeg`
+  resolution order: `FOUNDHIDDEN_FFMPEG`, system `PATH`, bundled fallback.
+  Missing encoders now produce an actionable CLI error instead of a traceback.
 - Still-only output mode in the web UI (`frames=0` skips frame rendering and
   encoding and opens the comparison view directly).
 - Pixel-perfect poster export (`--poster-scale`), seamless `--loop pingpong`
@@ -16,6 +22,8 @@ published as the Jesen / allrgb tool.
 
 ### Changed
 
+- README reorganized around the user's first run; full CLI flags moved to
+  `docs/CLI.md`, and development notes moved to `docs/DEVELOPMENT.md`.
 - Hardened frame staging, assignment-cache validation, gap math, and web
   progress reporting.
 
