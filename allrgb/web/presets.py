@@ -23,7 +23,7 @@ MAX_NAME_LENGTH = 40
 BUILTIN_PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "fast",
-        "name": "速览",
+        "name": "Quick",
         "description": "12-bit · 64×64 · LAP",
         "config": {
             "bits": 12, "size": 64, "solver": "exact", "lam": 0.5,
@@ -33,7 +33,7 @@ BUILTIN_PRESETS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "hd",
-        "name": "成片",
+        "name": "HD",
         "description": "14-bit · 128×128 · Sinkhorn",
         "config": {
             "bits": 14, "size": 128, "solver": "approx", "lam": 0.5,
@@ -43,7 +43,7 @@ BUILTIN_PRESETS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "max",
-        "name": "精算",
+        "name": "Exact",
         "description": "14-bit · 128×128 · LAP",
         "config": {
             "bits": 14, "size": 128, "solver": "exact", "lam": 0.5,
@@ -306,7 +306,7 @@ class PresetStore:
     def _unique_name(base: str, names: set[str]) -> str:
         counter = 1
         while True:
-            suffix = " (导入)" if counter == 1 else f" (导入 {counter})"
+            suffix = " (import)" if counter == 1 else f" (import {counter})"
             candidate = base[: max(1, MAX_NAME_LENGTH - len(suffix))] + suffix
             if candidate.casefold() not in names:
                 return candidate

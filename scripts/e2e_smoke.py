@@ -83,15 +83,15 @@ def run(page) -> None:
         page.locator("#cropConfirm").click()
 
         page.wait_for_selector("#previewImage:not([hidden])", timeout=20000)
-        wait_for_text(page, "#previewStatus", ("完成", "缓存"))
-        wait_for_text(page, "#tradeoffStatus", ("点", "缓存"))
+        wait_for_text(page, "#previewStatus", ("Done", "Cached"))
+        wait_for_text(page, "#tradeoffStatus", ("points", "Cached"))
 
         page.locator("#savePresetBtn").click()
         page.wait_for_selector("#presetDialog[open]")
-        page.locator("#presetNameInput").fill("E2E 方案")
+        page.locator("#presetNameInput").fill("E2E preset")
         page.locator("#presetDialogConfirm").click()
         page.wait_for_selector(".saved-item")
-        assert page.locator(".saved-item strong").inner_text() == "E2E 方案"
+        assert page.locator(".saved-item strong").inner_text() == "E2E preset"
 
         page.select_option("#solverSelect", "approx")
         page.locator("#framesInput").fill("1")

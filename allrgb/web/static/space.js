@@ -268,14 +268,14 @@
   function updateStatus() {
     if (!status) return;
     if (state.reduced) {
-      status.textContent = "减少动效已开启：星场静止";
+      status.textContent = "Starfield paused for reduced motion";
     } else if (state.paused) {
-      status.textContent = "星场已暂停 · 点击场景或按钮继续";
+      status.textContent = "Starfield paused · Click the sky or press Resume to continue";
     } else {
-      status.textContent = "星场运行中 · 拖动空白处改变视角";
+      status.textContent = "Gargantua · Drag the starfield to change your view";
     }
     if (toggle) {
-      toggle.textContent = state.paused ? "继续星场" : "暂停星场";
+      toggle.textContent = state.paused ? "Resume starfield" : "Pause starfield";
       toggle.setAttribute("aria-pressed", String(state.paused));
       toggle.disabled = state.reduced;
     }
