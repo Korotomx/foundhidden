@@ -16,7 +16,7 @@ from allrgb.web.server import create_app, default_data_dir
 
 class DistributionTest(unittest.TestCase):
     def test_distribution_name_and_version(self) -> None:
-        self.assertEqual(importlib.metadata.version("allrgb-foundhidden"), "3.0.0")
+        self.assertEqual(importlib.metadata.version("allrgb-foundhidden"), "3.1.0")
 
     def test_console_scripts_include_new_and_legacy_names(self) -> None:
         scripts = {

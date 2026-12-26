@@ -29,7 +29,7 @@ from .cache import cache_key, load_assignment, mismatch, read_meta, save_assignm
 from .color import srgb_to_oklab
 from .colors import make_all_colors
 from .config import DEFAULT_CROP, DEFAULT_OUT, GIF_NAME, VIDEO_NAME, Config
-from .encode import encode_gif, encode_mp4
+from .encode import FFmpegNotFoundError, encode_gif, encode_mp4
 from .render import render_frames, save_static
 
 
@@ -585,11 +585,15 @@ def main(argv: list[str] | None = None) -> int:
                     frames_written += 1
 
             emit_progress("encoding", frames=frames_written)
-            encode_mp4(
-                frames_dir, cfg.out / VIDEO_NAME, cfg.fps,
-                pix_fmt=cfg.pix_fmt,
-            )
-            encode_gif(frames_dir, cfg.out / GIF_NAME, cfg.fps)
+            try:
+                encode_mp4(
+                    frames_dir, cfg.out / VIDEO_NAME, cfg.fps,
+                    pix_fmt=cfg.pix_fmt,
+                )
+                encode_gif(frames_dir, cfg.out / GIF_NAME, cfg.fps)
+            except FFmpegNotFoundError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
             if cfg.keep_frames:
                 destination = cfg.out / "frames"
                 replace_existing = destination.is_symlink() or destination.exists()
