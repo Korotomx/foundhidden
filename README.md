@@ -58,17 +58,17 @@ The original video and related work are listed in
 
 ## Gallery
 
-| 12-bit exact — rings target | 12-bit exact — waves target |
+| 12-bit Voronoi — rings target | 12-bit Voronoi — waves target |
 | --- | --- |
-| ![Rings assignment comparison](docs/assets/example_rings.png) | ![Waves assignment comparison](docs/assets/example_waves.png) |
+| ![Rings Voronoi animation](docs/assets/example_rings.gif) | ![Waves Voronoi animation](docs/assets/example_waves.gif) |
 
 | Local web UI — pixel observatory | Result observation view |
 | --- | --- |
 | ![Local web UI](docs/assets/web-ui.png) | ![Result observation view](docs/assets/result-view.png) |
 
-The two extra examples are deterministic synthetic patterns rendered at
-12-bit / 64×64 with `--frames 0`; the gradient target comparison and the
-Voronoi animation are shown at the top.
+The rings and waves clips are deterministic synthetic targets rendered at
+12-bit / 64×64 with Voronoi cells and a pingpong loop; `example.gif` above
+shows the gradient example.
 
 ## Quickstart
 
