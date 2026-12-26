@@ -127,6 +127,7 @@ repulsion; frames render as nearest-site Voronoi diagrams.
 
 - [docs/CLI.md](docs/CLI.md) — complete flags, examples, cache, batch, migration, references
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — development setup, tests, performance, CI, architecture, project layout
+- [docs/RELEASING.md](docs/RELEASING.md) — PyPI Trusted Publishing setup and release checklist
 - [CHANGELOG.md](CHANGELOG.md) — release history
 - [docs/RELEASE_NOTES_v3.0.0.md](docs/RELEASE_NOTES_v3.0.0.md) — historical 3.0.0 release notes
 
