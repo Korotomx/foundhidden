@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05070a">
-  <title>FoundHidden 算法 · 图像转换</title>
+  <meta name="description" content="A local pixel observatory for color assignment. Rearrange source pixels to match a target image and export a still or animation.">
+  <title>FoundHidden · Pixel Observatory</title>
   <link rel="preload" href="/static/fonts/fusion-pixel-12px-proportional-zh_hans.otf.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -24,16 +25,16 @@
         <a class="repo-link" href="https://github.com/Korotomx/foundhidden" target="_blank" rel="noreferrer">GITHUB ↗</a>
       </div>
     </div>
-    <p class="tagline"><strong>每个颜色只用一次。</strong>FoundHidden 把一张图拆成 <span id="taglineColors">4,096</span> 个颜色，再把它们精确地放成另一张。</p>
-    <div class="spec-strip" aria-label="当前参数">
+    <p class="tagline"><strong>Every pixel, used once.</strong> FoundHidden rearranges <span id="taglineColors">4,096</span> source pixels to match your target image.</p>
+    <div class="spec-strip" aria-label="Current settings">
       <span class="spec-label">SPEC</span>
       <div class="spec-values" id="specValues"></div>
     </div>
     <div class="scene-bar">
-      <span class="scene-state" id="sceneState" aria-live="polite">星场运行中 · 拖动空白处改变视角</span>
+      <span class="scene-state" id="sceneState" aria-live="polite">Gargantua · Drag the starfield to change your view</span>
       <div class="scene-actions">
-        <button type="button" class="scene-btn" id="sceneToggle" aria-pressed="false">暂停星场</button>
-        <button type="button" class="scene-btn" id="sceneReset">视角复位</button>
+        <button type="button" class="scene-btn" id="sceneToggle" aria-pressed="false">Pause starfield</button>
+        <button type="button" class="scene-btn" id="sceneReset">Reset view</button>
       </div>
     </div>
   </header>
@@ -43,26 +44,26 @@
       <section class="stage" aria-labelledby="stageTitle">
         <header class="section-head">
           <span class="index">01</span>
-          <h2 id="stageTitle">图像</h2>
-          <p>两张图都会裁成正方形；源图默认使用全色图。</p>
+          <h2 id="stageTitle">Images</h2>
+          <p>Both images are cropped to squares. Use the full palette or supply your own source.</p>
         </header>
 
         <div class="plate-grid">
           <article class="plate">
             <div class="plate-head">
-              <span class="plate-label">SOURCE / 源图</span>
-              <button type="button" class="link-btn" id="sourceReset" hidden>恢复全色图</button>
+              <span class="plate-label">SOURCE</span>
+              <button type="button" class="link-btn" id="sourceReset" hidden>Use all colors</button>
             </div>
             <div class="frame">
-              <button type="button" class="plate-drop dropzone" id="sourceDrop" aria-label="选择源图">
-                <img id="sourcePreview" alt="源图预览" hidden>
+              <button type="button" class="plate-drop dropzone" id="sourceDrop" aria-label="Choose a source image">
+                <img id="sourcePreview" alt="Source preview" hidden>
                 <span class="drop-empty" id="sourceEmpty">
-                  <strong>全色图</strong>
-                  <small>点击或拖入图片作为起点</small>
+                  <strong>All colors</strong>
+                  <small>Click or drop an image to replace the palette</small>
                 </span>
               </button>
             </div>
-            <p class="plate-note" id="sourceNote">默认全色图：每个颜色只出现一次</p>
+            <p class="plate-note" id="sourceNote">Each color appears once</p>
             <input id="sourceInput" type="file" accept="image/png,image/jpeg,image/webp,image/*" hidden>
           </article>
 
@@ -73,206 +74,206 @@
 
           <article class="plate">
             <div class="plate-head">
-              <span class="plate-label">TARGET / 目标图</span>
-              <span class="plate-req">必选</span>
+              <span class="plate-label">TARGET</span>
+              <span class="plate-req">Required</span>
             </div>
             <div class="frame">
-              <button type="button" class="plate-drop dropzone" id="targetDrop" aria-label="选择目标图">
-                <img id="targetPreview" alt="目标图预览" hidden>
+              <button type="button" class="plate-drop dropzone" id="targetDrop" aria-label="Choose a target image">
+                <img id="targetPreview" alt="Target preview" hidden>
                 <span class="drop-empty" id="targetEmpty">
-                  <strong>选择目标图</strong>
-                  <small>点击或拖入你要变成的图片</small>
+                  <strong>Choose a target</strong>
+                  <small>Click or drop an image to recreate</small>
                 </span>
               </button>
             </div>
-            <p class="plate-note" id="targetNote">没有选择目标图</p>
+            <p class="plate-note" id="targetNote">No target selected</p>
             <input id="targetInput" type="file" accept="image/png,image/jpeg,image/webp,image/*" hidden>
           </article>
         </div>
 
-        <aside class="method" aria-label="算法说明">
+        <aside class="method" aria-label="Assignment cost">
           <span class="method-label">MATCH</span>
           <code>C[i,j] = ‖c_i − t_j‖² + λ‖p_i − q_j‖²</code>
-          <p>每个源颜色与目标位置做最优匹配；λ 越大，粒子越不愿意移动。</p>
+          <p>Each source pixel gets one target position. A higher λ favors shorter moves over closer color matches.</p>
         </aside>
 
         <section class="preview-panel" aria-labelledby="previewTitle">
           <header class="preview-head">
             <div>
               <span class="preview-kicker">PREVIEW / 32 × 32</span>
-              <h3 id="previewTitle">参数预览</h3>
+              <h3 id="previewTitle">Assignment preview</h3>
             </div>
-            <span class="preview-status" id="previewStatus" aria-live="polite">等待目标图</span>
+            <span class="preview-status" id="previewStatus" aria-live="polite">Awaiting target</span>
           </header>
           <div class="preview-body">
             <div class="preview-frame">
-              <img id="previewImage" alt="32×32 参数预览" hidden>
-              <span class="preview-empty" id="previewEmpty">选择目标图后显示</span>
+              <img id="previewImage" alt="32 × 32 assignment preview" hidden>
+              <span class="preview-empty" id="previewEmpty">Select a target to preview</span>
             </div>
             <div class="preview-metrics" id="previewMetrics"></div>
           </div>
           <div class="tradeoff">
             <div class="tradeoff-head">
-              <span class="tradeoff-title">λ 权衡</span>
-              <span class="preview-status" id="tradeoffStatus" aria-live="polite">等待目标图</span>
+              <span class="tradeoff-title">λ tradeoff</span>
+              <span class="preview-status" id="tradeoffStatus" aria-live="polite">Awaiting target</span>
             </div>
-            <svg id="tradeoffChart" viewBox="0 0 320 160" role="group" aria-label="λ 权衡曲线：平均位移与 RMSE"></svg>
+            <svg id="tradeoffChart" viewBox="0 0 320 160" role="group" aria-label="λ tradeoff between mean squared displacement and color RMSE"></svg>
             <div class="tradeoff-chips" id="tradeoffChips"></div>
-            <p class="preview-note">横轴平均位移，纵轴 RMSE；点击曲线上的点或下方缩略图切换 λ。</p>
+            <p class="preview-note">The chart plots color RMSE against mean squared displacement (MSD). Select a point or thumbnail to set λ.</p>
           </div>
           <div class="particle">
             <div class="particle-head">
-              <span class="particle-title">粒子预演</span>
+              <span class="particle-title">Particle preview</span>
               <div class="particle-actions">
-                <button type="button" class="scene-btn" id="particlePlay" disabled>播放</button>
-                <button type="button" class="scene-btn" id="particleReset" disabled>重置</button>
+                <button type="button" class="scene-btn" id="particlePlay" disabled>Play</button>
+                <button type="button" class="scene-btn" id="particleReset" disabled>Reset</button>
               </div>
             </div>
             <div class="particle-body">
-              <canvas id="particleCanvas" width="256" height="256" role="img" aria-label="32×32 预览粒子的弹簧与排斥预演"></canvas>
+              <canvas id="particleCanvas" width="256" height="256" role="img" aria-label="Spring forces and repulsion on the 32 × 32 preview grid"></canvas>
               <div class="particle-copy">
-                <p>弹簧把每个颜色拉向目标位置；只在粒子重叠时排斥，所以最终会停住。</p>
-                <p class="particle-state" id="particleState" aria-live="polite">等待预览</p>
+                <p>Springs pull particles toward their assigned positions. Particles repel each other only when they overlap, so they eventually settle.</p>
+                <p class="particle-state" id="particleState" aria-live="polite">Awaiting preview</p>
               </div>
             </div>
           </div>
-          <p class="preview-note">预览是 32×32 的缩略实验，不等于最终成片。</p>
+          <p class="preview-note">This 32 × 32 preview is a guide. The full-size result may differ.</p>
         </section>
       </section>
 
       <aside class="rail" aria-labelledby="railTitle">
         <header class="section-head">
           <span class="index">02</span>
-          <h2 id="railTitle">运行</h2>
-          <p>一次只跑一个任务。</p>
+          <h2 id="railTitle">Run</h2>
+          <p>One job at a time.</p>
         </header>
 
-        <div class="presets" role="group" aria-label="质量预设">
+        <div class="presets" role="group" aria-label="Quality presets">
           <button type="button" class="preset active" data-preset="fast" aria-pressed="true">
             <span class="preset-dot" aria-hidden="true"></span>
-            <span class="preset-copy"><strong>速览</strong><small>12-bit · 64×64 · LAP</small></span>
+            <span class="preset-copy"><strong>Quick</strong><small>12-bit · 64×64 · LAP</small></span>
             <span class="preset-time">~1 min</span>
           </button>
           <button type="button" class="preset" data-preset="hd" aria-pressed="false">
             <span class="preset-dot" aria-hidden="true"></span>
-            <span class="preset-copy"><strong>成片</strong><small>14-bit · 128×128 · Sinkhorn</small></span>
+            <span class="preset-copy"><strong>HD</strong><small>14-bit · 128×128 · Sinkhorn</small></span>
             <span class="preset-time">~2 min</span>
           </button>
           <button type="button" class="preset preset-danger" data-preset="max" aria-pressed="false">
             <span class="preset-dot" aria-hidden="true"></span>
-            <span class="preset-copy"><strong>精算</strong><small>14-bit · 128×128 · LAP</small></span>
+            <span class="preset-copy"><strong>Exact</strong><small>14-bit · 128×128 · LAP</small></span>
             <span class="preset-time">~25 min</span>
           </button>
         </div>
-        <div class="preset-current" id="presetCurrent" aria-live="polite">预设：速览</div>
+        <div class="preset-current" id="presetCurrent" aria-live="polite">Preset · Quick</div>
 
         <section class="saved-presets" aria-labelledby="savedPresetsTitle">
           <div class="saved-head">
-            <h3 id="savedPresetsTitle">我的方案</h3>
+            <h3 id="savedPresetsTitle">My presets</h3>
             <div class="saved-head-actions">
-              <button type="button" class="link-btn" id="savePresetBtn">保存当前</button>
-              <button type="button" class="link-btn" id="importPresetBtn">导入</button>
-              <button type="button" class="link-btn" id="exportPresetBtn">导出</button>
+              <button type="button" class="link-btn" id="savePresetBtn">Save</button>
+              <button type="button" class="link-btn" id="importPresetBtn">Import</button>
+              <button type="button" class="link-btn" id="exportPresetBtn">Export</button>
             </div>
           </div>
           <div class="saved-list" id="presetList"></div>
-          <p class="hint" id="presetEmpty">还没有保存的方案。</p>
-          <p class="hint saved-note">导入重名会自动加“（导入）”后缀；导出仅包含我的方案。</p>
+          <p class="hint" id="presetEmpty">No saved presets yet.</p>
+          <p class="hint saved-note">Imported presets get “(import)” if the name is taken. Exports include only your saved presets.</p>
           <input id="presetImportInput" type="file" accept="application/json,.json" hidden>
         </section>
 
         <section class="params" aria-labelledby="paramsTitle">
           <div class="params-head">
-            <h3 id="paramsTitle">全部参数</h3>
-            <span class="params-note">预设只是起点</span>
+            <h3 id="paramsTitle">Settings</h3>
+            <span class="params-note">Adjust any preset</span>
           </div>
           <div class="adv-grid">
-            <label class="wide">网格
+            <label class="wide">Grid
               <select id="gridSelect">
                 <option value="12,64">12-bit · 64×64</option>
                 <option value="14,128">14-bit · 128×128</option>
               </select>
             </label>
-            <label class="wide">求解器
+            <label class="wide">Solver
               <select id="solverSelect">
                 <option value="exact">Exact / LAP</option>
                 <option value="approx">Approx / Sinkhorn</option>
               </select>
             </label>
-            <label class="wide">λ 移动惩罚 <output id="lambdaValue">0.50</output>
+            <label class="wide">λ Movement penalty <output id="lambdaValue">0.50</output>
               <input id="lambdaRange" type="range" min="0" max="20" step="0.05" value="0.5">
-              <span class="checkline"><input type="checkbox" id="lambdaAuto"> 自动标定（多跑几次小网格，较慢）</span>
+              <span class="checkline"><input type="checkbox" id="lambdaAuto"> Auto-calibrate λ using small test grids (slower)</span>
             </label>
-            <label>输出
+            <label class="wide">Output
               <select id="outputMode">
-                <option value="video" selected>动画 + 静图</option>
-                <option value="still">仅静图</option>
+                <option value="video" selected>Animation + still</option>
+                <option value="still">Still only</option>
               </select>
             </label>
-            <label>帧数
+            <label>Frames
               <input id="framesInput" type="number" min="1" max="600" step="10" value="120">
             </label>
-            <label>帧率
+            <label>Frame rate
               <select id="fpsSelect">
                 <option value="15">15 fps</option>
                 <option value="30" selected>30 fps</option>
                 <option value="60">60 fps</option>
               </select>
             </label>
-            <label>渲染
+            <label>Rendering
               <select id="renderSelect">
                 <option value="voronoi" selected>Voronoi</option>
-                <option value="square">方块</option>
+                <option value="square">Square</option>
               </select>
             </label>
-            <label>超采样
+            <label>Supersample
               <select id="supersampleSelect">
                 <option value="1">1×</option>
                 <option value="2" selected>2×</option>
                 <option value="3">3×</option>
               </select>
             </label>
-            <label>色彩空间
+            <label class="wide">Color space
               <select id="colorSpaceSelect">
                 <option value="srgb" selected>sRGB</option>
                 <option value="oklab">Oklab</option>
               </select>
             </label>
-            <label>像素格式
+            <label class="wide">Pixel format
               <select id="pixFmtSelect">
                 <option value="yuv420p" selected>yuv420p</option>
-                <option value="yuv444p">yuv444p（仅下载）</option>
+                <option value="yuv444p">yuv444p (download only)</option>
               </select>
             </label>
           </div>
-          <p class="adv-note">改动任意值会进入自定义状态。14-bit 精确解约需 25 分钟 / 4.6 GB；Oklab 建议配合自动 λ。</p>
+          <p class="adv-note">Any change switches the preset to Custom. A 14-bit exact solve takes about 25 min and 4.6 GB of RAM. For Oklab, try auto-calibrating λ.</p>
         </section>
 
         <div class="run-block">
           <div class="config-summary" id="configSummary"></div>
           <p class="config-warning" id="configWarning" hidden></p>
           <div class="run-actions">
-            <button type="button" id="startBtn" class="primary run-btn" disabled>开始转换</button>
-            <button type="button" id="cancelBtn" class="ghost" hidden>取消</button>
+            <button type="button" id="startBtn" class="primary run-btn" disabled>Start run</button>
+            <button type="button" id="cancelBtn" class="ghost" hidden>Cancel</button>
           </div>
-          <p id="runHint" class="hint">请先选择目标图</p>
+          <p id="runHint" class="hint">Choose a target image to start.</p>
         </div>
 
         <div id="progressPanel" hidden>
           <canvas id="gravityCanvas" class="gravity-canvas" width="320" height="120" aria-hidden="true"></canvas>
           <div class="progress-head">
-            <span id="stageLabel">准备中</span>
+            <span id="stageLabel">Preparing</span>
             <span id="elapsedLabel">0:00</span>
           </div>
-          <div class="progress-track" id="progressTrack" role="progressbar" aria-label="转换进度" aria-valuemin="0" aria-valuemax="32" aria-valuenow="0"></div>
+          <div class="progress-track" id="progressTrack" role="progressbar" aria-label="Job progress" aria-valuemin="0" aria-valuemax="32" aria-valuenow="0"></div>
           <progress id="progressBar" class="sr-only" max="1" aria-hidden="true"></progress>
           <p id="progressDetail" class="hint"></p>
           <p id="statusLine" class="sr-only" role="status" aria-live="polite"></p>
           <ol class="stage-list" id="stageList">
-            <li data-stage="assignment">颜色分配</li>
-            <li data-stage="simulate">物理模拟</li>
-            <li data-stage="rendering">渲染帧</li>
-            <li data-stage="encoding">编码视频</li>
+            <li data-stage="assignment">Assign colors</li>
+            <li data-stage="simulate">Simulate motion</li>
+            <li data-stage="rendering">Render frames</li>
+            <li data-stage="encoding">Encode video</li>
           </ol>
           <pre id="errorLog" hidden></pre>
         </div>
@@ -282,24 +283,24 @@
     <section class="result-section" id="resultPanel" aria-labelledby="resultTitle" hidden>
       <header class="section-head">
         <span class="index">03</span>
-        <h2 id="resultTitle">结果</h2>
+        <h2 id="resultTitle">Results</h2>
         <p id="resultSummary"></p>
       </header>
       <div class="result-grid">
         <div class="result-video" id="resultVideoWrap">
           <video id="resultVideo" controls autoplay muted loop playsinline preload="metadata"></video>
-          <p id="videoNote" class="hint warn" hidden>当前浏览器可能不支持这个像素格式，请下载 MP4 用本地播放器观看。</p>
+          <p id="videoNote" class="hint warn" hidden>Your browser may not support this pixel format. Download the MP4 and play it locally.</p>
         </div>
         <div class="result-info">
           <div class="metrics" id="metricsGrid"></div>
           <div class="download-row" id="downloadRow"></div>
           <div class="result-stills">
             <figure>
-              <img id="finalImg" alt="算法生成的最终图">
-              <figcaption>FINAL / 最终图</figcaption>
+              <img id="finalImg" alt="Final image">
+              <figcaption>FINAL</figcaption>
             </figure>
             <figure>
-              <img id="comparisonImg" alt="源图、目标图与最终图的对比">
+              <img id="comparisonImg" alt="Source, target and final images side by side">
               <figcaption>SOURCE · TARGET · FINAL</figcaption>
             </figure>
           </div>
@@ -307,30 +308,30 @@
       </div>
       <div class="compare-block" id="compareBlock">
         <div class="compare-head">
-          <span class="compare-kicker">COMPARE / 拖动分割线</span>
-          <div class="compare-modes" role="group" aria-label="对比模式">
-            <button type="button" class="scene-btn compare-mode active" id="compareTargetBtn" data-compare="target" aria-pressed="true">目标 ↔ 最终</button>
-            <button type="button" class="scene-btn compare-mode" id="compareSourceBtn" data-compare="source" aria-pressed="false">源图 ↔ 最终</button>
+          <span class="compare-kicker">COMPARE / Drag the divider</span>
+          <div class="compare-modes" role="group" aria-label="Comparison mode">
+            <button type="button" class="scene-btn compare-mode active" id="compareTargetBtn" data-compare="target" aria-pressed="true">Target ↔ Final</button>
+            <button type="button" class="scene-btn compare-mode" id="compareSourceBtn" data-compare="source" aria-pressed="false">Source ↔ Final</button>
           </div>
         </div>
         <div class="compare-stage" id="compareStage">
-          <img id="compareBefore" alt="目标图">
-          <div class="compare-after" id="compareAfter"><img id="compareAfterImg" alt="最终图"></div>
+          <img id="compareBefore" alt="Target image">
+          <div class="compare-after" id="compareAfter"><img id="compareAfterImg" alt="Final image"></div>
           <div class="compare-divider" id="compareDivider" aria-hidden="true"></div>
-          <input id="compareRange" class="compare-range" type="range" min="0" max="100" value="50" step="1" aria-label="对比分割线" aria-valuetext="50% 目标，50% 最终">
+          <input id="compareRange" class="compare-range" type="range" min="0" max="100" value="50" step="1" aria-label="Comparison divider" aria-valuetext="50% Target, 50% Final">
         </div>
-        <div class="compare-labels"><span id="compareBeforeLabel">目标</span><span>最终</span></div>
+        <div class="compare-labels"><span id="compareBeforeLabel">Target</span><span>Final</span></div>
       </div>
     </section>
 
     <section class="history-section" aria-labelledby="historyTitle">
       <header class="section-head">
         <span class="index">04</span>
-        <h2 id="historyTitle">最近转换</h2>
-        <p>结果保存在本机，不会上传。</p>
+        <h2 id="historyTitle">Recent runs</h2>
+        <p>Results stay on this device.</p>
       </header>
       <div class="history-grid" id="historyGrid"></div>
-      <p class="hint" id="historyEmpty">还没有完成的任务。</p>
+      <p class="hint" id="historyEmpty">No completed runs yet.</p>
     </section>
   </main>
 
@@ -338,22 +339,22 @@
     <div class="crop-head">
       <div>
         <span class="crop-kicker">CROP / 1024 × 1024</span>
-        <h2>裁成正方形</h2>
+        <h2>Crop to a square</h2>
       </div>
-      <button type="button" class="icon-btn" id="cropClose" aria-label="关闭">✕</button>
+      <button type="button" class="icon-btn" id="cropClose" aria-label="Close">✕</button>
     </div>
     <div class="crop-stage" id="cropStage">
       <canvas id="cropCanvas" width="560" height="560"></canvas>
       <div class="crop-grid" aria-hidden="true"></div>
     </div>
     <div class="crop-controls">
-      <label class="zoom-row">缩放
+      <label class="zoom-row">Zoom
         <input id="zoomRange" type="range" min="1" max="4" step="0.01" value="1">
       </label>
-      <p class="hint">拖动图像调整位置；确认后导出 1024×1024 PNG。</p>
+      <p class="hint">Drag to reposition the image. The crop will be saved as a 1024 × 1024 PNG.</p>
       <div class="crop-actions">
-        <button type="button" id="cropCancel">取消</button>
-        <button type="button" id="cropConfirm" class="primary">使用这张图</button>
+        <button type="button" id="cropCancel">Cancel</button>
+        <button type="button" id="cropConfirm" class="primary">Use crop</button>
       </div>
     </div>
   </dialog>
@@ -363,18 +364,18 @@
       <div class="crop-head">
         <div>
           <span class="crop-kicker">PRESET</span>
-          <h2 id="presetDialogTitle">保存方案</h2>
+          <h2 id="presetDialogTitle">Save preset</h2>
         </div>
-        <button type="button" class="icon-btn" id="presetDialogClose" aria-label="关闭">✕</button>
+        <button type="button" class="icon-btn" id="presetDialogClose" aria-label="Close">✕</button>
       </div>
       <p class="hint" id="presetDialogText"></p>
-      <label class="preset-name-row" id="presetNameRow">方案名称
+      <label class="preset-name-row" id="presetNameRow">Preset name
         <input id="presetNameInput" type="text" maxlength="40" autocomplete="off">
       </label>
       <p class="config-warning" id="presetDialogError" hidden></p>
       <div class="crop-actions">
-        <button type="button" id="presetDialogCancel">取消</button>
-        <button type="submit" id="presetDialogConfirm" class="primary">保存</button>
+        <button type="button" id="presetDialogCancel">Cancel</button>
+        <button type="submit" id="presetDialogConfirm" class="primary">Save</button>
       </div>
     </form>
   </dialog>

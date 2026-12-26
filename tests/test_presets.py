@@ -55,7 +55,7 @@ class PresetStoreTest(unittest.TestCase):
         reloaded = PresetStore(self.tmp.name)
         self.assertEqual(
             [item["name"] for item in reloaded.list_all()["presets"]],
-            ["速览", "成片", "精算", "我的方案"],
+            ["Quick", "HD", "Exact", "我的方案"],
         )
 
         new_config = dict(CONFIG, frames=240)
@@ -76,7 +76,7 @@ class PresetStoreTest(unittest.TestCase):
         with self.assertRaises(PresetConflict):
             self.store.create("我的方案", CONFIG)
         with self.assertRaises(PresetConflict):
-            self.store.create("速览", CONFIG)
+            self.store.create("Quick", CONFIG)
         with self.assertRaises(PresetConflict):
             self.store.create("  我的方案  ", CONFIG)
 
@@ -151,7 +151,7 @@ class PresetStoreTest(unittest.TestCase):
         self.assertEqual(renamed["renamed"], 1)
         self.assertEqual(renamed["imported"], 1)
         names = [item["name"] for item in renamed_store.list_all()["presets"]]
-        self.assertIn("我的方案 (导入)", names)
+        self.assertIn("我的方案 (import)", names)
 
         skipped = PresetStore(self.tmp.name).import_presets(exported, mode="skip")
         self.assertEqual(skipped["skipped"], 1)

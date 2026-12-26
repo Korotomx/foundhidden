@@ -30,16 +30,16 @@ RUNNING_STATES = {"queued", "running", "cancelling"}
 TERMINAL_STATES = {"done", "error", "cancelled", "interrupted"}
 
 STAGE_LABELS = {
-    "queued": "排队中",
-    "loading": "读取图像",
-    "lambda": "标定 λ",
-    "assignment": "求解颜色分配",
-    "assigned": "分配完成",
-    "static": "生成静态图",
-    "simulate": "物理模拟",
-    "rendering": "渲染帧",
-    "encoding": "编码视频",
-    "done": "完成",
+    "queued": "Queued",
+    "loading": "Loading image",
+    "lambda": "Calibrating λ",
+    "assignment": "Solving assignment",
+    "assigned": "Assigned",
+    "static": "Rendering still",
+    "simulate": "Simulating",
+    "rendering": "Rendering frames",
+    "encoding": "Encoding video",
+    "done": "Done",
 }
 
 ARTIFACTS = {

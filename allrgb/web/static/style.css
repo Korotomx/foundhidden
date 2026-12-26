@@ -636,9 +636,10 @@ main {
 
 .preview-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-1) var(--space-4);
   margin-bottom: var(--space-3);
 }
 
@@ -736,7 +737,7 @@ main {
 
 .preview-metrics {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
   gap: var(--space-1) var(--space-6);
   align-content: start;
 }
@@ -1082,6 +1083,7 @@ main {
 
 .preset-current {
   margin-top: var(--space-2);
+  overflow-wrap: anywhere;
   color: var(--faint);
   font-family: var(--font-micro);
   font-size: var(--text-micro);
@@ -1102,9 +1104,10 @@ main {
 
 .saved-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-2);
 }
 
@@ -1181,15 +1184,17 @@ main {
 
 .saved-actions {
   display: flex;
+  flex-direction: column;
   align-items: stretch;
   border-left: 1px solid var(--line);
 }
 
 .saved-actions button {
-  min-width: 40px;
+  flex: 1;
+  min-height: 32px;
   padding: 0 var(--space-2);
   border: 0;
-  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   background: transparent;
   color: var(--faint);
   font-family: var(--font-micro);
@@ -1199,7 +1204,7 @@ main {
 }
 
 .saved-actions button:first-child {
-  border-left: 0;
+  border-top: 0;
 }
 
 .saved-actions button:hover {
@@ -1319,13 +1324,14 @@ main {
 
 .adv-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
   padding-top: var(--space-4);
 }
 
 .adv-grid label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-1);
   color: var(--faint);
@@ -1343,6 +1349,7 @@ main {
 .adv-grid select,
 .adv-grid input[type="number"] {
   width: 100%;
+  min-width: 0;
   min-height: 40px;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
@@ -1353,6 +1360,10 @@ main {
   line-height: var(--line-label);
   text-transform: none;
   box-shadow: none;
+}
+
+#pixFmtSelect {
+  padding-inline: var(--space-1);
 }
 
 .adv-grid select:hover,
@@ -1440,6 +1451,10 @@ input[type="checkbox"]:checked {
   line-height: var(--line-micro);
   letter-spacing: 0;
   text-transform: none;
+}
+
+.checkline input {
+  flex-shrink: 0;
 }
 
 .adv-note {
@@ -2340,8 +2355,7 @@ progress:indeterminate {
     flex-wrap: wrap;
   }
 
-  .params-head,
-  .saved-head {
+  .params-head {
     flex-wrap: wrap;
   }
 

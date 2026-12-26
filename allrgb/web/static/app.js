@@ -17,7 +17,8 @@ const PRESETS = {
   },
 };
 
-const PRESET_LABELS = {fast: "速览", hd: "成片", max: "精算"};
+const PRESET_LABELS = {fast: "Quick", hd: "HD", max: "Exact"};
+const RENDER_LABELS = {voronoi: "Voronoi", square: "Square"};
 
 const TERMINAL = new Set(["done", "error", "cancelled", "interrupted"]);
 const particleMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -114,7 +115,7 @@ async function init() {
     scheduleTradeoff();
     await loadPresets();
   } catch (error) {
-    $("runHint").textContent = "本地服务未连接，请确认 foundhidden-web 正在运行。";
+    $("runHint").textContent = "Cannot reach the local server. Make sure foundhidden-web is running.";
     $("runHint").classList.add("warn");
   }
   loadHistory();
@@ -288,11 +289,11 @@ function pickFile(input, which) {
   input.value = "";
   if (!file) return;
   if (!file.type.startsWith("image/")) {
-    notify("请选择图片文件（PNG / JPEG / WebP）。");
+    notify("Choose a PNG, JPEG or WebP image.");
     return;
   }
   if (file.size > 32 * 1024 * 1024) {
-    notify("图片超过 32 MB，请先压缩。");
+    notify("This image exceeds 32 MB. Compress it and try again.");
     return;
   }
   openCrop(file, which);
@@ -311,7 +312,7 @@ async function openCrop(file, which) {
     if (!width || !height) throw new Error("empty image");
     if (width * height > 4096 * 4096) {
       if (bitmap.close) bitmap.close();
-      notify("图片尺寸超过 4096×4096，请先缩小。");
+      notify("This image has more than 4096 × 4096 pixels. Resize it and try again.");
       return;
     }
     crop.bitmap = bitmap;
@@ -326,7 +327,7 @@ async function openCrop(file, which) {
     drawCrop();
     $("cropDialog").showModal();
   } catch (error) {
-    notify("无法读取这张图片，请换一张。");
+    notify("Could not read this image. Try another file.");
   }
 }
 
@@ -395,13 +396,13 @@ async function confirmCrop() {
     const blob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("canvas export failed");
     if (crop.which === "source") {
-      setSource(blob, "自定义源图");
+      setSource(blob, "Custom");
     } else {
-      setTarget(blob, "目标图");
+      setTarget(blob, "Target image");
     }
     $("cropDialog").close();
   } catch (error) {
-    notify("导出图片失败，请重试。");
+    notify("Could not export the crop. Try again.");
   } finally {
     button.disabled = false;
   }
@@ -417,7 +418,7 @@ function setAutoSourcePreview() {
   image.hidden = false;
   $("sourceEmpty").hidden = true;
   $("sourceReset").hidden = true;
-  $("sourceNote").textContent = "默认全色图：每个颜色只出现一次";
+  $("sourceNote").textContent = "Each color appears once";
 }
 
 function setSource(blob, label) {
@@ -429,7 +430,7 @@ function setSource(blob, label) {
   image.hidden = false;
   $("sourceEmpty").hidden = true;
   $("sourceReset").hidden = false;
-  $("sourceNote").textContent = `${label} · 使用图片自身颜色（允许重复）`;
+  $("sourceNote").textContent = `${label} · Colors may repeat`;
   updateStartState();
   schedulePreview();
   scheduleTradeoff();
@@ -450,7 +451,7 @@ function setTarget(blob, label) {
   image.src = state.targetUrl;
   image.hidden = false;
   $("targetEmpty").hidden = true;
-  $("targetNote").textContent = `${label} · 已裁为正方形`;
+  $("targetNote").textContent = `${label} · Square crop`;
   updateStartState();
   schedulePreview();
   scheduleTradeoff();
@@ -544,9 +545,9 @@ function updatePresetBadge() {
   const badge = $("presetCurrent");
   if (!badge) return;
   const label = state.preset
-    ? `预设：${PRESET_LABELS[state.preset]}`
-    : state.userPresetName ? `方案：${state.userPresetName}` : null;
-  badge.textContent = label || "自定义参数";
+    ? `Preset · ${PRESET_LABELS[state.preset]}`
+    : state.userPresetName ? `Preset · ${state.userPresetName}` : null;
+  badge.textContent = label || "Custom settings";
   badge.classList.toggle("custom", !label);
 }
 
@@ -566,7 +567,7 @@ async function loadPresets({applyDefault = true} = {}) {
     const data = await fetchJson("/api/presets");
     state.presets = Array.isArray(data.presets) ? data.presets : [];
     state.defaultPresetId = data.default || null;
-    if (data.error) notify(`方案库：${data.error}`);
+    if (data.error) notify(`Preset library: ${data.error}`);
     renderPresetList();
     if (applyDefault && !state.settingsTouched && state.defaultPresetId) {
       const preset = state.presets.find((item) => item.id === state.defaultPresetId);
@@ -591,7 +592,9 @@ function savedAction(action, label, preset) {
   button.dataset.action = action;
   button.dataset.id = preset.id;
   button.textContent = label;
-  button.setAttribute("aria-label", `${label} ${preset.name}`);
+  button.setAttribute("aria-label", action === "default"
+    ? `Set ${preset.name} as default`
+    : `${label} ${preset.name}`);
   if (action === "default" && preset.default) button.classList.add("is-default");
   return button;
 }
@@ -616,9 +619,9 @@ function makeSavedPreset(preset) {
   const actions = document.createElement("div");
   actions.className = "saved-actions";
   actions.append(
-    savedAction("default", preset.default ? "默认" : "设默认", preset),
-    savedAction("rename", "改名", preset),
-    savedAction("delete", "删除", preset),
+    savedAction("default", preset.default ? "Default" : "Set default", preset),
+    savedAction("rename", "Rename", preset),
+    savedAction("delete", "Delete", preset),
   );
   item.append(apply, actions);
   return item;
@@ -665,9 +668,9 @@ async function exportPresets() {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify("已导出我的方案。");
+    notify("Presets exported.");
   } catch (error) {
-    notify(`导出失败：${error.message}`);
+    notify(`Export failed: ${error.message}`);
   }
 }
 
@@ -677,7 +680,7 @@ async function importPresets(file) {
     try {
       payload = JSON.parse(await file.text());
     } catch {
-      throw new Error("文件不是有效 JSON。");
+      throw new Error("This file is not valid JSON.");
     }
     const data = await fetchJson("/api/presets/import?mode=rename", {
       method: "POST",
@@ -690,11 +693,11 @@ async function importPresets(file) {
     await loadPresets({applyDefault: false});
     const report = data.report || {};
     notify(
-      `导入完成：新增 ${report.imported || 0}，重命名 ${report.renamed || 0}，` +
-      `跳过 ${report.skipped || 0}，覆盖 ${report.overwritten || 0}。`
+      `Imported: ${report.imported || 0}, renamed: ${report.renamed || 0}, ` +
+      `skipped: ${report.skipped || 0}, overwritten: ${report.overwritten || 0}.`
     );
   } catch (error) {
-    notify(`导入失败：${error.message}`);
+    notify(`Import failed: ${error.message}`);
   }
 }
 
@@ -705,9 +708,9 @@ async function setDefaultPreset(preset) {
       headers: {"X-FoundHidden-Token": state.token},
     });
     await loadPresets({applyDefault: false});
-    notify(`默认方案：${preset.name}`);
+    notify(`Default preset: ${preset.name}`);
   } catch (error) {
-    notify(`无法设为默认：${error.message}`);
+    notify(`Could not set the default preset: ${error.message}`);
   }
 }
 
@@ -721,22 +724,22 @@ function openPresetDialog(mode, preset = null) {
   $("presetDialogError").hidden = true;
 
   if (mode === "save") {
-    $("presetDialogTitle").textContent = "保存当前参数";
-    $("presetDialogText").textContent = "把当前配置保存为命名方案。";
+    $("presetDialogTitle").textContent = "Save preset";
+    $("presetDialogText").textContent = "Give these settings a name to reuse them later.";
     nameRow.hidden = false;
-    nameInput.value = "我的方案";
-    confirm.textContent = "保存";
+    nameInput.value = "My preset";
+    confirm.textContent = "Save";
   } else if (mode === "rename") {
-    $("presetDialogTitle").textContent = "重命名方案";
-    $("presetDialogText").textContent = `重命名「${preset.name}」。`;
+    $("presetDialogTitle").textContent = "Rename preset";
+    $("presetDialogText").textContent = `Enter a new name for “${preset.name}”.`;
     nameRow.hidden = false;
     nameInput.value = preset.name;
-    confirm.textContent = "重命名";
+    confirm.textContent = "Rename";
   } else {
-    $("presetDialogTitle").textContent = "删除方案";
-    $("presetDialogText").textContent = `确定删除「${preset.name}」？此操作不可撤销。`;
+    $("presetDialogTitle").textContent = "Delete preset";
+    $("presetDialogText").textContent = `Delete “${preset.name}”? This cannot be undone.`;
     nameRow.hidden = true;
-    confirm.textContent = "删除";
+    confirm.textContent = "Delete";
   }
 
   if (typeof dialog.showModal === "function") dialog.showModal();
@@ -770,7 +773,7 @@ async function onPresetDialogSubmit(event) {
   $("presetDialogError").hidden = true;
 
   if (mode !== "delete" && !name) {
-    showPresetDialogError("请输入方案名称。");
+    showPresetDialogError("Enter a preset name.");
     return;
   }
   if (mode === "save") {
@@ -798,7 +801,7 @@ async function onPresetDialogSubmit(event) {
       state.userPresetName = data.preset.name;
       updatePresetButtons();
       updatePresetBadge();
-      notify(`已保存方案：${data.preset.name}`);
+      notify(`Saved preset: ${data.preset.name}`);
     } else if (mode === "rename") {
       const data = await fetchJson(`/api/presets/${preset.id}`, {
         method: "PUT",
@@ -812,7 +815,7 @@ async function onPresetDialogSubmit(event) {
         state.userPresetName = data.preset.name;
         updatePresetBadge();
       }
-      notify(`已重命名：${data.preset.name}`);
+      notify(`Renamed to: ${data.preset.name}`);
     } else {
       await fetchJson(`/api/presets/${preset.id}`, {
         method: "DELETE",
@@ -823,7 +826,7 @@ async function onPresetDialogSubmit(event) {
         state.userPresetName = null;
         updatePresetBadge();
       }
-      notify(`已删除方案：${preset.name}`);
+      notify(`Deleted preset: ${preset.name}`);
     }
     closePresetDialog();
     await loadPresets({applyDefault: false});
@@ -858,20 +861,20 @@ function readConfig() {
 
 function validateConfig(config) {
   if (config.bits !== 12 && config.bits !== 14) {
-    return "位数必须是 12 或 14。";
+    return "Choose a bit depth of 12 or 14.";
   }
   const limit = config.bits === 12 ? 4096 : 16384;
   const maxSide = Math.floor(Math.sqrt(limit));
   if (!Number.isInteger(config.size) || config.size < 2 || config.size > maxSide) {
-    return `网格必须是 2 到 ${maxSide} 之间的整数。`;
+    return `Grid size must be a whole number from 2 to ${maxSide}.`;
   }
   if (config.solver !== "exact" && config.solver !== "approx") {
-    return "求解器必须是 Exact/LAP 或 Approx/Sinkhorn。";
+    return "Choose Exact (LAP) or Approx (Sinkhorn).";
   }
   if (config.lam !== "auto" && (
     !Number.isFinite(config.lam) || config.lam < 0 || config.lam > 20
   )) {
-    return "λ 必须在 0 到 20 之间，或勾选自动标定。";
+    return "Set λ between 0 and 20 or enable auto-calibration.";
   }
   const still = $("outputMode").value === "still";
   if (
@@ -880,22 +883,22 @@ function validateConfig(config) {
     || config.frames > 600
     || (config.frames === 0 && !still)
   ) {
-    return "帧数必须是 1 到 600 之间的整数（仅静图模式可用 0）。";
+    return "Enter a whole number from 1 to 600 frames. Only stills can use 0.";
   }
   if (!Number.isInteger(config.fps) || config.fps < 1 || config.fps > 60) {
-    return "帧率必须在 1 到 60 之间。";
+    return "Enter a frame rate from 1 to 60 fps.";
   }
   if (config.render !== "square" && config.render !== "voronoi") {
-    return "渲染方式必须是 Voronoi 或方块。";
+    return "Choose Voronoi or square cells.";
   }
   if (![1, 2, 3].includes(config.supersample)) {
-    return "超采样必须是 1×、2× 或 3×。";
+    return "Choose 1×, 2× or 3× supersampling.";
   }
   if (config.color_space !== "srgb" && config.color_space !== "oklab") {
-    return "色彩空间必须是 sRGB 或 Oklab。";
+    return "Choose sRGB or Oklab.";
   }
   if (config.pix_fmt !== "yuv420p" && config.pix_fmt !== "yuv444p") {
-    return "像素格式必须是 yuv420p 或 yuv444p。";
+    return "Choose yuv420p or yuv444p.";
   }
   return "";
 }
@@ -909,16 +912,14 @@ function updateSpecStrip() {
   const lambda = config.lam === "auto"
     ? "λ auto"
     : Number.isFinite(config.lam) ? `λ ${Number(config.lam).toFixed(2)}` : "λ —";
-  const frames = config.frames === 0
-    ? "静图"
-    : Number.isFinite(config.frames) ? config.frames : "—";
+  const frames = Number.isFinite(config.frames) ? config.frames : "—";
   const values = [
     `${config.bits}-bit`,
     `${side} × ${side}`,
     `${colors} colors`,
     config.solver === "approx" ? "Sinkhorn" : "LAP",
     lambda,
-    config.frames === 0 ? "静图" : config.render,
+    config.frames === 0 ? "Still only" : RENDER_LABELS[config.render],
     config.frames !== 0 && config.supersample > 1 ? `${config.supersample}× SS` : null,
     config.frames === 0 ? null : `${frames} fr`,
   ].filter(Boolean);
@@ -940,13 +941,13 @@ function updateConfigSummary() {
   const fps = Number.isFinite(config.fps) ? config.fps : "—";
   const still = config.frames === 0;
   const rows = [
-    ["网格", `${config.bits}-bit · ${side} × ${side}`],
-    ["求解器", config.solver === "approx" ? "Sinkhorn" : "LAP"],
+    ["Grid", `${config.bits}-bit · ${side} × ${side}`],
+    ["Solver", config.solver === "approx" ? "Sinkhorn" : "LAP"],
     ["λ", lambda],
-    ["输出", still ? "仅静图" : `${frames} @ ${fps} fps`],
-    ["渲染", still ? "—" : `${config.render}${config.supersample > 1 ? ` · ${config.supersample}× SS` : ""}`],
-    ["色彩", config.color_space === "oklab" ? "Oklab" : "sRGB"],
-    ["像素", still ? "—" : config.pix_fmt],
+    ["Output", still ? "Still only" : `${frames} @ ${fps} fps`],
+    ["Rendering", still ? "—" : `${RENDER_LABELS[config.render]}${config.supersample > 1 ? ` · ${config.supersample}× SS` : ""}`],
+    ["Color space", config.color_space === "oklab" ? "Oklab" : "sRGB"],
+    ["Pixel format", still ? "—" : config.pix_fmt],
   ];
   $("configSummary").replaceChildren(...rows.map(([label, value]) => {
     const row = document.createElement("div");
@@ -961,10 +962,10 @@ function updateConfigSummary() {
 
   const warnings = [];
   if (config.bits === 14 && config.solver === "exact") {
-    warnings.push("14-bit 精确解约 25 分钟、峰值约 4.6 GB；内存不足会失败。");
+    warnings.push("A 14-bit exact solve takes about 25 min and peaks at 4.6 GB of RAM. The run will fail if memory runs out.");
   }
   if (!still && config.pix_fmt === "yuv444p") {
-    warnings.push("yuv444p 部分浏览器无法预览，建议下载后用本地播放器观看。");
+    warnings.push("Some browsers cannot play yuv444p. Download the MP4 and play it locally.");
   }
   const warning = $("configWarning");
   warning.hidden = warnings.length === 0;
@@ -993,7 +994,7 @@ function clearPreview() {
   image.removeAttribute("src");
   $("previewEmpty").hidden = false;
   $("previewMetrics").replaceChildren();
-  setPreviewStatus("等待目标图");
+  setPreviewStatus("Awaiting target");
   clearParticle();
 }
 
@@ -1016,10 +1017,10 @@ function schedulePreview(delay = 250) {
     $("previewImage").hidden = true;
     $("previewEmpty").hidden = false;
     $("previewMetrics").replaceChildren();
-    setPreviewStatus("参数错误", "error");
+    setPreviewStatus("Invalid settings", "error");
     return;
   }
-  setPreviewStatus("等待参数…");
+  setPreviewStatus("Updating…");
   state.previewTimer = setTimeout(runPreview, delay);
 }
 
@@ -1032,7 +1033,7 @@ async function runPreview() {
   form.append("target", state.targetBlob, "target.png");
   if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
   form.append("config", JSON.stringify(readConfig()));
-  setPreviewStatus("计算中…", "busy");
+  setPreviewStatus("Computing…", "busy");
   try {
     const data = await fetchJson("/api/preview", {
       method: "POST",
@@ -1045,7 +1046,7 @@ async function runPreview() {
     renderPreview(data);
   } catch (error) {
     if (controller.signal.aborted || state.previewController !== controller) return;
-    setPreviewStatus("预览不可用", "error");
+    setPreviewStatus("Preview unavailable", "error");
     const item = document.createElement("p");
     item.className = "hint warn";
     item.textContent = error.message;
@@ -1065,12 +1066,12 @@ function renderPreview(data) {
     ? `auto → ${Number(data.lambda).toFixed(2)}`
     : Number(data.lambda).toFixed(2);
   const rows = [
-    ["颜色 MSE", Number(data.mse).toFixed(1)],
+    ["Color MSE", Number(data.mse).toFixed(1)],
     ["RMSE", Number(data.rmse).toFixed(1)],
-    ["平均位移", Number(data.movement).toFixed(4)],
+    ["MSD", Number(data.movement).toFixed(4)],
     ["λ", lambda],
-    ["求解", data.solver === "approx" ? "Sinkhorn" : "LAP"],
-    ["色彩", data.color_space === "oklab" ? "Oklab" : "sRGB"],
+    ["Solver", data.solver === "approx" ? "Sinkhorn" : "LAP"],
+    ["Color space", data.color_space === "oklab" ? "Oklab" : "sRGB"],
   ];
   $("previewMetrics").replaceChildren(...rows.map(([label, value]) => {
     const row = document.createElement("div");
@@ -1083,7 +1084,7 @@ function renderPreview(data) {
     return row;
   }));
   const timing = Number(data.elapsed_ms).toFixed(0);
-  setPreviewStatus(data.cached ? "缓存" : `完成 · ${timing} ms`);
+  setPreviewStatus(data.cached ? "Cached" : `Done · ${timing} ms`);
   setParticleData(data);
 }
 
@@ -1119,7 +1120,7 @@ function clearTradeoff() {
   state.tradeoffSignature = null;
   $("tradeoffChart").replaceChildren();
   $("tradeoffChips").replaceChildren();
-  setTradeoffStatus("等待目标图");
+  setTradeoffStatus("Awaiting target");
 }
 
 function scheduleTradeoff(delay = 450) {
@@ -1138,7 +1139,7 @@ function scheduleTradeoff(delay = 450) {
   const error = validateConfig(readConfig());
   if (error) {
     clearTradeoff();
-    setTradeoffStatus("参数错误", "error");
+    setTradeoffStatus("Invalid settings", "error");
     return;
   }
   const signature = tradeoffSignature();
@@ -1146,7 +1147,7 @@ function scheduleTradeoff(delay = 450) {
     return;
   }
   state.tradeoffSignature = signature;
-  setTradeoffStatus("等待参数…");
+  setTradeoffStatus("Updating…");
   state.tradeoffTimer = setTimeout(() => runTradeoff(signature), delay);
 }
 
@@ -1161,7 +1162,7 @@ async function runTradeoff(signature) {
   form.append("target", state.targetBlob, "target.png");
   if (state.sourceBlob) form.append("source", state.sourceBlob, "source.png");
   form.append("config", JSON.stringify(readConfig()));
-  setTradeoffStatus("计算中…", "busy");
+  setTradeoffStatus("Computing…", "busy");
   try {
     const data = await fetchJson("/api/preview/tradeoff", {
       method: "POST",
@@ -1176,7 +1177,7 @@ async function runTradeoff(signature) {
     renderTradeoff(data);
   } catch (error) {
     if (controller.signal.aborted || state.tradeoffController !== controller) return;
-    setTradeoffStatus("曲线不可用", "error");
+    setTradeoffStatus("Chart unavailable", "error");
   } finally {
     if (state.tradeoffController === controller) state.tradeoffController = null;
   }
@@ -1231,7 +1232,7 @@ function renderTradeoff(data) {
       && Number.isFinite(Number(point.rmse))
   );
   if (!valid.length) {
-    setTradeoffStatus("没有可用点", "error");
+    setTradeoffStatus("No valid points", "error");
     $("tradeoffChips").replaceChildren();
     return;
   }
@@ -1268,7 +1269,7 @@ function renderTradeoff(data) {
 
   add("line", {x1: left, y1: bottom, x2: right, y2: bottom, class: "tradeoff-axis"});
   add("line", {x1: left, y1: top, x2: left, y2: bottom, class: "tradeoff-axis"});
-  add("text", {x: right, y: 150, "text-anchor": "end", class: "tradeoff-label"}, "平均位移 →");
+  add("text", {x: right, y: 150, "text-anchor": "end", class: "tradeoff-label"}, "Mean squared displacement →");
   add("text", {x: 4, y: top + 4, class: "tradeoff-label"}, "RMSE");
 
   const sorted = [...valid].sort(
@@ -1286,7 +1287,7 @@ function renderTradeoff(data) {
     group.setAttribute("tabindex", "0");
     group.setAttribute("role", "button");
     group.dataset.lambda = String(point.lambda);
-    const label = `λ ${tradeoffLambda(point.lambda)}，RMSE ${tradeoffNumber(point.rmse)}，位移 ${tradeoffNumber(point.movement)}`;
+    const label = `λ ${tradeoffLambda(point.lambda)}, RMSE ${tradeoffNumber(point.rmse)}, MSD ${tradeoffNumber(point.movement)}`;
     group.setAttribute("aria-label", label);
     const size = isCurrent ? 8 : 6;
     const rect = document.createElementNS(namespace, "rect");
@@ -1331,7 +1332,7 @@ function renderTradeoff(data) {
   }));
 
   const timing = Number(data.elapsed_ms).toFixed(0);
-  setTradeoffStatus(data.cached ? "缓存" : `${data.points.length} 点 · ${timing} ms`);
+  setTradeoffStatus(data.cached ? "Cached" : `${data.points.length} points · ${timing} ms`);
 }
 
 function particleContext() {
@@ -1351,11 +1352,11 @@ function setParticleButtons() {
   const hasData = Boolean(state.particleData);
   play.disabled = !hasData || state.particleReduced;
   reset.disabled = !hasData;
-  if (!hasData) play.textContent = "播放";
-  else if (state.particleReduced) play.textContent = "静态";
-  else if (state.particlePlaying) play.textContent = "暂停";
-  else if (state.particleFinished) play.textContent = "重播";
-  else play.textContent = "播放";
+  if (!hasData) play.textContent = "Play";
+  else if (state.particleReduced) play.textContent = "Static";
+  else if (state.particlePlaying) play.textContent = "Pause";
+  else if (state.particleFinished) play.textContent = "Replay";
+  else play.textContent = "Play";
 }
 
 function clearParticle() {
@@ -1371,7 +1372,7 @@ function clearParticle() {
     context.fillStyle = "#020304";
     context.fillRect(0, 0, 256, 256);
   }
-  setParticleState("等待预览");
+  setParticleState("Awaiting preview");
   setParticleButtons();
 }
 
@@ -1416,7 +1417,7 @@ function resetParticle({autoplay = true} = {}) {
   state.particleFinished = false;
   state.particleElapsed = 0;
   drawParticle();
-  setParticleState(state.particleReduced ? "减少动效：显示起点" : "已重置");
+  setParticleState(state.particleReduced ? "Reduced motion · Showing initial positions" : "Reset");
   setParticleButtons();
   if (autoplay && !state.particleReduced) startParticle();
 }
@@ -1433,7 +1434,7 @@ function startParticle() {
   state.particleLast = 0;
   state.particleElapsed = 0;
   state.particleRaf = requestAnimationFrame(particleFrame);
-  setParticleState("播放中");
+  setParticleState("Playing");
   setParticleButtons();
 }
 
@@ -1447,7 +1448,7 @@ function stopParticle() {
 function toggleParticle() {
   if (state.particlePlaying) {
     stopParticle();
-    setParticleState("已暂停");
+    setParticleState("Paused");
   } else {
     startParticle();
   }
@@ -1556,7 +1557,7 @@ function particleFrame(now) {
     state.particlePlaying = false;
     state.particleFinished = true;
     state.particleRaf = 0;
-    setParticleState("已静止");
+    setParticleState("Settled");
     setParticleButtons();
     return;
   }
@@ -1569,11 +1570,11 @@ function onParticleMotionChange(event) {
   if (state.particleReduced) {
     stopParticle();
     drawParticle();
-    setParticleState("减少动效：显示起点");
+    setParticleState("Reduced motion · Showing initial positions");
     gravityStop();
     drawGravity();
   } else {
-    setParticleState("可以播放");
+    setParticleState("Ready to play");
     if (!gravity.finished) gravityRun();
   }
   setParticleButtons();
@@ -1584,7 +1585,7 @@ function onParticleVisibility() {
     state.particleWasPlaying = state.particlePlaying;
     if (state.particlePlaying) {
       stopParticle();
-      setParticleState("已暂停（标签页隐藏）");
+      setParticleState("Paused while tab is hidden");
     }
     if (gravity.running) {
       gravity.wasRunning = true;
@@ -1791,15 +1792,15 @@ function updateStartState() {
   $("startBtn").disabled = busy || !state.token || !state.targetBlob || Boolean(error);
   $("runHint").classList.toggle("warn", Boolean(error) || !state.token);
   if (busy) {
-    $("runHint").textContent = "任务运行中，完成或取消后才能开始下一个。";
+    $("runHint").textContent = "Wait for this run to finish or cancel it before starting another.";
   } else if (!state.token) {
-    $("runHint").textContent = "本地服务未连接。";
+    $("runHint").textContent = "Cannot reach the local server.";
   } else if (!state.targetBlob) {
-    $("runHint").textContent = "请先选择目标图。";
+    $("runHint").textContent = "Choose a target image to start.";
   } else if (error) {
-    $("runHint").textContent = `参数错误：${error}`;
+    $("runHint").textContent = `Invalid settings: ${error}`;
   } else {
-    $("runHint").textContent = "就绪，可以开始。";
+    $("runHint").textContent = "Ready to run.";
   }
 }
 
@@ -1810,7 +1811,7 @@ async function startJob() {
   const config = readConfig();
   const configError = validateConfig(config);
   if (configError) {
-    notify(`参数错误：${configError}`);
+    notify(`Invalid settings: ${configError}`);
     updateStartState();
     return;
   }
@@ -1820,7 +1821,7 @@ async function startJob() {
   form.append("config", JSON.stringify(config));
 
   $("startBtn").disabled = true;
-  $("runHint").textContent = "正在提交任务…";
+  $("runHint").textContent = "Submitting job…";
   try {
     const data = await fetchJson("/api/jobs", {
       method: "POST",
@@ -1830,21 +1831,21 @@ async function startJob() {
     state.jobId = data.id;
     state.job = null;
     $("runHint").classList.remove("warn");
-    $("runHint").textContent = "任务运行中，完成或取消后才能开始下一个。";
+    $("runHint").textContent = "Wait for this run to finish or cancel it before starting another.";
     $("progressPanel").hidden = false;
     $("resultPanel").hidden = true;
     $("errorLog").hidden = true;
     $("cancelBtn").hidden = false;
     $("cancelBtn").disabled = false;
     $("progressBar").removeAttribute("value");
-    $("stageLabel").textContent = "任务已提交";
+    $("stageLabel").textContent = "Job submitted";
     $("progressDetail").textContent = "";
     resetStages();
     renderProgressSegments({mode: "indeterminate", value: 0}, "queued");
     gravityStart();
     pollJob(data.id);
   } catch (error) {
-    $("runHint").textContent = `无法开始：${error.message}`;
+    $("runHint").textContent = `Could not start the run: ${error.message}`;
     $("runHint").classList.add("warn");
     $("startBtn").disabled = false;
   }
@@ -1884,12 +1885,12 @@ function renderJob(data) {
 
   const detail = [];
   if (data.stage === "rendering") {
-    detail.push(`${data.frames_done} / ${data.frames_total} 帧`);
+    detail.push(`Frames: ${data.frames_done} / ${data.frames_total}`);
   }
   if (data.stage === "assignment") {
-    detail.push(`预计约 ${data.estimate_minutes} 分钟`);
+    detail.push(`Estimate: ~${data.estimate_minutes} min`);
   }
-  detail.push(`已用 ${formatDuration(data.elapsed_s)}`);
+  detail.push(`Elapsed: ${formatDuration(data.elapsed_s)}`);
   $("progressDetail").textContent = detail.join(" · ");
 
   renderStages(data.stage);
@@ -1927,8 +1928,8 @@ function renderProgressSegments(progress = {}, status = "running") {
   });
   track.setAttribute("aria-valuenow", String(active));
   track.setAttribute("aria-valuetext", determinate
-    ? `${status}，${Math.round(value * 100)}%`
-    : `${status}，进行中`);
+    ? `${status}, ${Math.round(value * 100)}%`
+    : `${status}, in progress`);
 }
 
 function renderStages(stage) {
@@ -1969,16 +1970,16 @@ function finishJob(data) {
   gravityFinish(data.status, data.status === "done" ? data.result && data.result.final : null);
   if (data.status === "done") {
     $("progressBar").value = 1;
-    $("progressDetail").textContent = "完成。";
-    $("stageLabel").textContent = "完成";
+    $("progressDetail").textContent = "Run complete.";
+    $("stageLabel").textContent = "Done";
     renderStages("done");
     showResult(data);
   } else if (data.status === "cancelled") {
-    $("progressDetail").textContent = "任务已取消。";
-    $("stageLabel").textContent = "已取消";
+    $("progressDetail").textContent = "Run canceled.";
+    $("stageLabel").textContent = "Canceled";
   } else {
-    $("progressDetail").textContent = "任务失败，日志如下。";
-    $("stageLabel").textContent = "失败";
+    $("progressDetail").textContent = "Run failed. See the log below.";
+    $("stageLabel").textContent = "Failed";
     if (data.error) {
       $("errorLog").hidden = false;
       $("errorLog").textContent = data.error;
@@ -1995,9 +1996,9 @@ async function cancelJob() {
       method: "POST",
       headers: {"X-FoundHidden-Token": state.token},
     });
-    $("runHint").textContent = "正在取消…";
+    $("runHint").textContent = "Canceling…";
   } catch (error) {
-    notify(`取消失败：${error.message}`);
+    notify(`Could not cancel the run: ${error.message}`);
   }
 }
 
@@ -2009,10 +2010,10 @@ function updateCompareSplit(rawValue) {
   $("compareAfter").style.clipPath = `inset(0 0 0 ${value}%)`;
   $("compareDivider").style.left = `${value}%`;
   $("compareRange").value = String(value);
-  const label = state.compareMode === "source" ? "源图" : "目标";
+  const label = state.compareMode === "source" ? "Source" : "Target";
   $("compareRange").setAttribute(
     "aria-valuetext",
-    `${value}% ${label}，${100 - value}% 最终`
+    `${value}% ${label}, ${100 - value}% Final`
   );
 }
 
@@ -2024,8 +2025,8 @@ function setCompareMode(mode) {
   state.compareMode = mode;
   const source = mode === "source";
   $("compareBefore").src = source ? state.compareSourceUrl : state.compareTargetUrl;
-  $("compareBefore").alt = source ? "源图" : "目标图";
-  $("compareBeforeLabel").textContent = source ? "源图" : "目标";
+  $("compareBefore").alt = source ? "Source image" : "Target image";
+  $("compareBeforeLabel").textContent = source ? "Source" : "Target";
   document.querySelectorAll(".compare-mode").forEach((button) => {
     const active = button.dataset.compare === mode;
     button.classList.toggle("active", active);
@@ -2040,7 +2041,7 @@ function initCompare(result, config) {
     || (config.bits ? `/api/source-preview?bits=${config.bits}` : "");
   state.compareSplit = 50;
   $("compareAfterImg").src = result.final || "";
-  $("compareAfterImg").alt = "最终图";
+  $("compareAfterImg").alt = "Final image";
   $("compareTargetBtn").disabled = !state.compareTargetUrl;
   $("compareSourceBtn").disabled = !state.compareSourceUrl;
   $("compareBlock").hidden = false;
@@ -2050,7 +2051,7 @@ function initCompare(result, config) {
 function showResult(data) {
   const result = data.result || {};
   if (!result.video && !result.final) {
-    notify("任务完成，但找不到产物。");
+    notify("The run finished, but the output files are missing.");
     return;
   }
   $("resultPanel").hidden = false;
@@ -2059,7 +2060,7 @@ function showResult(data) {
   $("resultSummary").textContent =
     `${config.bits}-bit · ${config.size}×${config.size} · ` +
     `${config.solver === "approx" ? "Approx" : "Exact"} · ` +
-    `${still ? "静图" : `${config.frames} 帧`}`;
+    (still ? "Still only" : `${config.frames} ${config.frames === 1 ? "frame" : "frames"}`);
 
   $("resultVideoWrap").hidden = !result.video;
   const video = $("resultVideo");
@@ -2079,10 +2080,10 @@ function showResult(data) {
   const cards = [
     ["MSE", formatNumber(metrics.mse, 1)],
     ["RMSE", formatNumber(metrics.rmse, 1)],
-    ["用时", metrics.elapsed_s != null ? `${formatNumber(metrics.elapsed_s, 1)} s` : "—"],
+    ["Time", metrics.elapsed_s != null ? `${formatNumber(metrics.elapsed_s, 1)} s` : "—"],
     ["λ", metrics.lambda ?? "—"],
-    ["帧数", metrics.frames ?? "—"],
-    ["峰值内存", metrics.peak_rss_mb != null ? `${Math.round(metrics.peak_rss_mb)} MB` : "—"],
+    ["Frames", metrics.frames ?? "—"],
+    ["Peak RAM", metrics.peak_rss_mb != null ? `${Math.round(metrics.peak_rss_mb)} MB` : "—"],
   ];
   $("metricsGrid").replaceChildren(...cards.map(([label, value]) => {
     const box = document.createElement("div");
@@ -2098,9 +2099,9 @@ function showResult(data) {
   const downloads = [
     ["video", "MP4", "video.mp4"],
     ["preview", "GIF", "preview.gif"],
-    ["final", "最终图 PNG", "final.png"],
-    ["comparison", "对比图 PNG", "comparison.png"],
-    ["metrics", "指标 JSON", "metrics.json"],
+    ["final", "Final PNG", "final.png"],
+    ["comparison", "Comparison PNG", "comparison.png"],
+    ["metrics", "Metrics JSON", "metrics.json"],
   ].filter(([key]) => result[key]);
   $("downloadRow").replaceChildren(...downloads.map(([key, label]) => {
     const link = document.createElement("a");
@@ -2122,7 +2123,7 @@ async function loadHistory() {
   try {
     const data = await fetchJson("/api/runs");
     const runs = data.runs || [];
-    $("historyEmpty").textContent = "还没有完成的任务。";
+    $("historyEmpty").textContent = "No completed runs yet.";
     $("historyEmpty").hidden = runs.length > 0;
     $("historyGrid").replaceChildren(...runs.map((run, index) => {
       const card = document.createElement("button");
@@ -2131,7 +2132,7 @@ async function loadHistory() {
       card.dataset.index = String(index + 1).padStart(2, "0");
       const image = document.createElement("img");
       image.src = run.final || "";
-      image.alt = `第 ${index + 1} 次转换的最终图`;
+      image.alt = `Final image for run ${index + 1}`;
       image.loading = "lazy";
       const title = document.createElement("span");
       const config = run.config || {};
@@ -2148,13 +2149,13 @@ async function loadHistory() {
       const time = document.createElement("small");
       time.textContent = timeAgo(run.created_at);
       card.append(image, title, time);
-      card.setAttribute("aria-label", `${title.textContent}，${time.textContent}`);
+      card.setAttribute("aria-label", `${title.textContent}, ${time.textContent}`);
       card.addEventListener("click", () => openRun(run.id));
       return card;
     }));
   } catch {
     $("historyEmpty").hidden = false;
-    $("historyEmpty").textContent = "读取历史失败。";
+    $("historyEmpty").textContent = "Could not load recent runs.";
   }
 }
 
@@ -2162,12 +2163,12 @@ async function openRun(id) {
   try {
     const data = await fetchJson(`/api/jobs/${id}`);
     if (data.status !== "done") {
-      notify("这条记录已失效。");
+      notify("This run is no longer available.");
       return;
     }
     showResult(data);
   } catch {
-    notify("无法读取这条记录。");
+    notify("Could not load this run.");
   }
 }
 
@@ -2187,10 +2188,10 @@ function formatNumber(value, digits) {
 function timeAgo(timestamp) {
   if (!timestamp) return "";
   const seconds = Math.max(0, Date.now() / 1000 - Number(timestamp));
-  if (seconds < 60) return "刚刚";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} 小时前`;
-  return `${Math.floor(seconds / 86400)} 天前`;
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hr ago`;
+  return `${Math.floor(seconds / 86400)} d ago`;
 }
 
 function notify(message) {
