@@ -3,6 +3,22 @@
 All notable changes to FoundHidden are recorded here. The project was formerly
 published as the Jesen / allrgb tool.
 
+## Unreleased
+
+### Added
+
+- Still-only output mode in the web UI (`frames=0` skips frame rendering and
+  encoding and opens the comparison view directly).
+- Pixel-perfect poster export (`--poster-scale`), seamless `--loop pingpong`
+  loops, and directory batch mode with `contact_sheet.png` / `batch.json`.
+- Visual λ thumbnails in the web preview tradeoff curve.
+- English web UI copy and a refreshed README gallery with extra examples.
+
+### Changed
+
+- Hardened frame staging, assignment-cache validation, gap math, and web
+  progress reporting.
+
 ## 3.0.0 — 2026-12-06
 
 ### Changed
