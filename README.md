@@ -8,7 +8,7 @@ place.
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![version](https://img.shields.io/badge/version-3.1.0-ff5a36)
 
-**Version 3.1.0** — see [CHANGELOG.md](CHANGELOG.md).
+**Version 3.1.0** — see [CHANGELOG.md](https://github.com/Korotomx/foundhidden/blob/main/CHANGELOG.md).
 
 ## Run it
 
@@ -37,7 +37,7 @@ the printed local URL in the Windows browser if it does not open automatically.
 
 ### Terminal one-liner
 
-Once published to PyPI, users with [uv](https://docs.astral.sh/uv/) can run:
+From PyPI, run the web UI without cloning with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uvx --from "allrgb-foundhidden[web,ffmpeg]" foundhidden-web --open
@@ -52,8 +52,8 @@ From a checkout, `./start.sh` does the same. Extra arguments pass through to
 12-bit / 64×64, Voronoi animation over 120 simulation frames (4 s at 30 fps).
 
 <p>
-  <img src="docs/assets/example_starry_to_cafe_comparison.png" width="520" alt="Starry Night to Café Terrace comparison">
-  <img src="docs/assets/example_starry_to_cafe.gif" width="240" alt="Starry Night to Café Terrace Voronoi animation">
+  <img src="https://raw.githubusercontent.com/Korotomx/foundhidden/main/docs/assets/example_starry_to_cafe_comparison.png" width="520" alt="Starry Night to Café Terrace comparison">
+  <img src="https://raw.githubusercontent.com/Korotomx/foundhidden/main/docs/assets/example_starry_to_cafe.gif" width="240" alt="Starry Night to Café Terrace Voronoi animation">
 </p>
 
 **The Great Wave off Kanagawa → South Wind, Clear Sky (Red Fuji)** —
@@ -61,13 +61,13 @@ painting-to-painting conversion, 12-bit / 64×64, Voronoi animation over 120
 simulation frames (4 s at 30 fps).
 
 <p>
-  <img src="docs/assets/example_wave_to_fuji_comparison.png" width="520" alt="Great Wave to Red Fuji comparison">
-  <img src="docs/assets/example_wave_to_fuji.gif" width="240" alt="Great Wave to Red Fuji Voronoi animation">
+  <img src="https://raw.githubusercontent.com/Korotomx/foundhidden/main/docs/assets/example_wave_to_fuji_comparison.png" width="520" alt="Great Wave to Red Fuji comparison">
+  <img src="https://raw.githubusercontent.com/Korotomx/foundhidden/main/docs/assets/example_wave_to_fuji.gif" width="240" alt="Great Wave to Red Fuji Voronoi animation">
 </p>
 
 | Local web UI — pixel observatory | Result observation view |
 | --- | --- |
-| <img src="docs/assets/web-ui.png" width="360" alt="Local web UI"> | <img src="docs/assets/result-view.png" width="360" alt="Result observation view"> |
+| <img src="https://raw.githubusercontent.com/Korotomx/foundhidden/main/docs/assets/web-ui.png" width="360" alt="Local web UI"> | <img src="https://raw.githubusercontent.com/Korotomx/foundhidden/main/docs/assets/result-view.png" width="360" alt="Result observation view"> |
 
 ## Web UI
 
@@ -116,9 +116,9 @@ foundhidden --target examples/ --bits 12 --size 64 --frames 0 --out batch-out
 ```
 
 Full flags, batch/cache rules, exact vs approximate tradeoffs, the Jesen
-migration guide, and references are in [docs/CLI.md](docs/CLI.md). Development,
+migration guide, and references are in [docs/CLI.md](https://github.com/Korotomx/foundhidden/blob/main/docs/CLI.md). Development,
 tests, performance measurements, and the architecture walkthrough are in
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+[docs/DEVELOPMENT.md](https://github.com/Korotomx/foundhidden/blob/main/docs/DEVELOPMENT.md).
 
 ## How it works
 
@@ -132,11 +132,12 @@ repulsion; frames render as nearest-site Voronoi diagrams.
 
 ## Docs
 
-- [docs/CLI.md](docs/CLI.md) — complete flags, examples, cache, batch, migration, references
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — development setup, tests, performance, CI, architecture, project layout
-- [docs/RELEASING.md](docs/RELEASING.md) — PyPI Trusted Publishing setup and release checklist
-- [CHANGELOG.md](CHANGELOG.md) — release history
-- [docs/RELEASE_NOTES_v3.0.0.md](docs/RELEASE_NOTES_v3.0.0.md) — historical 3.0.0 release notes
+- [docs/CLI.md](https://github.com/Korotomx/foundhidden/blob/main/docs/CLI.md) — complete flags, examples, cache, batch, migration, references
+- [docs/DEVELOPMENT.md](https://github.com/Korotomx/foundhidden/blob/main/docs/DEVELOPMENT.md) — development setup, tests, performance, CI, architecture, project layout
+- [docs/RELEASING.md](https://github.com/Korotomx/foundhidden/blob/main/docs/RELEASING.md) — PyPI Trusted Publishing setup and release checklist
+- [CHANGELOG.md](https://github.com/Korotomx/foundhidden/blob/main/CHANGELOG.md) — release history
+- [docs/RELEASE_NOTES_v3.1.0.md](https://github.com/Korotomx/foundhidden/blob/main/docs/RELEASE_NOTES_v3.1.0.md) — 3.1.0 release notes
+- [docs/RELEASE_NOTES_v3.0.0.md](https://github.com/Korotomx/foundhidden/blob/main/docs/RELEASE_NOTES_v3.0.0.md) — historical 3.0.0 release notes
 
 ## Limitations
 
@@ -152,7 +153,7 @@ repulsion; frames render as nearest-site Voronoi diagrams.
 
 ## License and attribution
 
-Code is MIT licensed; see [LICENSE](LICENSE). The example image
+Code is MIT licensed; see [LICENSE](https://github.com/Korotomx/foundhidden/blob/main/LICENSE). The example image
 `examples/target.png` and generated stills/clips derive from the repository's
 deterministic examples and public-domain paintings.
 

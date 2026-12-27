@@ -9,12 +9,33 @@ description = "FoundHidden algorithm: turn every color in a reduced RGB cube int
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
+keywords = ["allrgb", "image", "assignment", "voronoi", "animation", "sinkhorn", "lap"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Artistic Software",
+    "Topic :: Multimedia :: Graphics",
+]
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",
     "pillow>=10.0",
     "hilbertcurve>=2.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Korotomx/foundhidden"
+Repository = "https://github.com/Korotomx/foundhidden"
+Issues = "https://github.com/Korotomx/foundhidden/issues"
+Changelog = "https://github.com/Korotomx/foundhidden/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/Korotomx/foundhidden/blob/main/docs/CLI.md"
 
 [project.optional-dependencies]
 gpu = ["cupy-cuda12x"]
